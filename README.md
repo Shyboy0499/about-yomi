@@ -1,21 +1,24 @@
 # Yomi's Adventure
 
-A 3D showcase of Yomi the cat, built with [Three.js](https://threejs.org/).
+A little website all about Yomi the cat, written in Yomi's own voice.
 
-- **Meet Yomi** on her pedestal. Tap her to pet her, drag to spin her around.
-- **Her profile:** breed, birthday, favourite things, and character stats.
-- **A day in her life:** scroll and she walks to four little scenes and acts them out: breakfast, a sunbeam nap, hunting a yarn ball, and curling up for the night.
-- **Show off:** her photos spiral up a tower around her; click any to see it up close.
-- **The Keeper**, and a message **For You** at the end of the path.
+- **Hi, I'm Yomi.** An illustrated Yomi who watches your cursor, blinks, twitches an ear and swishes a tail. Tap to pet: happy eyes, a purr, floating hearts, and a running pet count.
+- **About me:** a short bio and a pet passport that flips over to show a personality chart.
+- **A day with me:** breakfast, a sunbeam nap, hunting hour and lights out.
+- **Favourite things:** food, toy, nap spot, and one sworn enemy.
+- **Photo evidence:** every photo on a polaroid wall. Tap one to see it big, then use the arrows or swipe.
+- **The Keeper**, and a note **For You** in an envelope at the end.
+
+There's depth where it helps: the hero tilts in 3D with the pointer, polaroids lean toward the cursor, the passport flips, and the envelope opens. Motion is switched off for anyone who prefers reduced motion.
 
 ## Make it yours
 
-- **Yomi's details** live in [`yomi.js`](yomi.js): her profile, stats, the day-in-the-life captions, what she says when petted, and the colours of the 3D Yomi. Anything in `[square brackets]` is a blank waiting for the real answer.
+- **Yomi's details** live in [`yomi.js`](yomi.js): the tagline, bio, passport, personality stats, favourite things, the day's schedule, photo captions, what Yomi says when petted, and the colours of the illustrated Yomi (fur, markings, chest, eyes, nose). Anything in `[square brackets]` shows as a dotted blank until you fill it in.
 - **Photos** go in [`images/`](images/README.md).
 
 ## Run it locally
 
-It's a static site with no build step. Browsers won't load the 3D files straight from disk, so serve the folder:
+It's a static site with no build step. Browsers won't load JavaScript modules straight from disk, so serve the folder:
 
 ```
 python3 -m http.server
@@ -25,16 +28,18 @@ Then open http://localhost:8000.
 
 ## Publish it
 
-Any static host works. With GitHub Pages: push this folder to a repository, then go to **Settings → Pages** and publish from the main branch.
+Any static host works. With GitHub Pages: go to **Settings → Pages** and publish from the `main` branch, root folder.
 
 ## Files
 
 ```
-index.html     the page: text, layout, and styles
-main.js        the 3D world: Yomi, the scenes, the camera, interactions
+index.html     the page
+styles.css     the look
+main.js        the behaviour: petting, tilt, passport, photos, lightbox, envelope
+cat.js         the illustrated Yomi and the small icons, as SVG
 yomi.js        everything about Yomi (edit this one)
-images/        her photos
-vendor/        Three.js (bundled, so the site never depends on a CDN)
+images/        the photos
+fonts/         Fraunces, Inter and Caveat, self-hosted (SIL Open Font License)
 ```
 
-Three.js is MIT licensed; see `vendor/three-LICENSE.txt`.
+No libraries and no CDNs: everything the site needs is in this folder.

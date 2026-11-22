@@ -1,15 +1,16 @@
 # Photos
 
-Put Yomi's photos in this folder. The site picks them up automatically; any
-photo that's missing shows a numbered placeholder instead.
+Put Yomi's photos in this folder. The site picks them up automatically.
 
 | File | Where it appears |
 |---|---|
-| `01.jpg` … `41.jpg` | The photo tower ("Show off 😎"), in order |
-| `owner.jpg` | The Keeper's portrait |
+| `01.jpg` … `41.jpg` | The polaroid wall ("Photo evidence"), in order |
+| `profile.jpg` | The pet passport photo (optional: without it, the passport uses `01.jpg`) |
+| `owner.jpg` | The Keeper's polaroid |
 
-- `.png` works too (`07.png`).
-- Any shape is fine: photos are cropped to fill their frame.
-- Keep each photo under about 1 MB (roughly 1200 px on the long side) so the
-  site loads quickly. Most phones and photo apps can export at that size.
-- Want more or fewer than 41? Change `IMAGE_COUNT` at the top of `main.js`.
+- `.jpeg`, `.png` and `.webp` work too (`07.png`).
+- Any shape is fine: the wall keeps each photo's shape, and the passport and Keeper photos are cropped to fit.
+- Gaps are fine: a missing number is simply skipped.
+- Keep each photo under about 1 MB (roughly 1600 px on the long side) so the site loads quickly. Most phones and photo apps can export at that size.
+- Want more or fewer than 41, or captions under the photos? Change `photos` in [`../yomi.js`](../yomi.js).
+- Until any photos are added, the wall shows a few illustrated placeholder frames.

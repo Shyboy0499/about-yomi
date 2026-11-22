@@ -1,31 +1,40 @@
 // ---------------------------------------------------------------------------
 // Everything about Yomi lives in this file. Edit it to make the site yours.
 // Anything in [square brackets] is a blank waiting for the real answer; the
-// site shows those dimmed until you fill them in.
+// site shows those as dotted "fill me in" spaces until you replace them.
 // ---------------------------------------------------------------------------
 
 export const yomi = {
     name: 'Yomi',
 
-    // Colours for the 3D Yomi (hex). Change them to match the real coat and eyes.
+    // Shown under the big "Hi, I'm Yomi." in the first screen.
+    tagline: 'Professional napper. Part-time hunter. Full-time cat.',
+
+    // The "About me" paragraphs, written as Yomi.
+    bio: [
+        'I am a small cat with very big opinions — mostly about breakfast, sunbeams, and where you should be sitting (next to me).',
+        'I run this house on a strict schedule of naps, snacks and zoomies. My human thinks they are in charge. It is adorable.',
+    ],
+
+    // Colours for the illustrated Yomi. Change them to match the real coat.
     look: {
-        fur: 0x9aa0a8,       // main coat
-        markings: 0x5d636b,  // ears, paws, tail tip
-        eyes: 0x7ff5ef,
+        fur: '#a5aab1',       // main coat
+        markings: '#666c74',  // stripes, ear tips, tail rings
+        chest: '#f1eee9',     // chest, muzzle and paws
+        eyes: '#9fd8a8',
+        nose: '#e8919d',
     },
 
-    // The "Meet Yomi" card.
-    profile: [
+    // The pet passport (front of the flip card).
+    passport: [
         ['Species', 'Cat'],
         ['Breed', '[breed]'],
         ['Birthday', '[birthday]'],
         ['Coat', '[coat colour]'],
-        ['Favourite food', '[favourite food]'],
-        ['Favourite toy', '[favourite toy]'],
-        ['Best nap spot', '[best nap spot]'],
+        ['Home', '[home town]'],
     ],
 
-    // Character stats, out of 10. These are guesses: set Yomi's real ones.
+    // Personality, out of 10 (back of the flip card). These are guesses.
     stats: [
         ['Curiosity', 9],
         ['Cuddles', 7],
@@ -33,16 +42,34 @@ export const yomi = {
         ['Sass', 6],
         ['Appetite', 10],
     ],
+    signatureMove: 'The slow blink',
 
-    // A day in Yomi's life: four little scenes Yomi walks to and acts out.
-    // Keep the four ids; change the times, titles, and words.
+    // "Things I love (and one I don't)". Icons: fish, feather, box, drop.
+    favourites: [
+        { icon: 'fish', label: 'Favourite food', value: '[favourite food]' },
+        { icon: 'feather', label: 'Favourite toy', value: '[favourite toy]' },
+        { icon: 'box', label: 'Best nap spot', value: '[best nap spot]' },
+        { icon: 'drop', label: 'Sworn enemy', value: '[e.g. bath time]' },
+    ],
+
+    // A day with Yomi. Keep the four ids; change the times, titles and words.
     day: [
-        { id: 'morning', time: '07:00', title: 'Breakfast', text: 'The most important meal of the day. Also the second, third, and fourth.' },
-        { id: 'noon', time: '12:00', title: 'Sunbeam nap', text: 'Wherever the sun lands, that is the best seat in the house.' },
+        { id: 'morning', time: '07:00', title: 'Breakfast', text: 'The most important meal of the day. Also the second, third and fourth.' },
+        { id: 'noon', time: '12:00', title: 'Sunbeam nap', text: 'Wherever the sun lands is the best seat in the house. I checked.' },
         { id: 'afternoon', time: '16:00', title: 'Hunting hour', text: 'No yarn ball is safe. Fierce, focused, and mostly in charge.' },
         { id: 'night', time: '23:00', title: 'Lights out', text: 'Curled up, tail tucked, dreaming of tomorrow’s adventures.' },
     ],
 
-    // What Yomi "says" when you tap to pet her.
-    petLines: ['purrrr…', 'mrrp!', '♥', 'more chin scratches please', 'okay, one more', 'prrrt?'],
+    // Photos live in images/ as 01.jpg … 41.jpg (png works too).
+    // Captions are optional: add any you like, keyed by the photo number.
+    photos: {
+        count: 41,
+        extensions: ['jpg', 'jpeg', 'png', 'webp'],
+        captions: {
+            // '01': 'First day home',
+        },
+    },
+
+    // What Yomi "says" when someone taps to pet.
+    petLines: ['purrrr…', 'mrrp!', 'more chin scratches please', 'okay, one more', 'prrrt?', 'you may continue', '♥'],
 };
