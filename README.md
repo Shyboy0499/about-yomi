@@ -1,45 +1,62 @@
-# Yomi's Adventure
+# Yomi
 
-A little website all about Yomi the cat, written in Yomi's own voice.
+A small website about Yomi, a seal-point cat with blue eyes. Everything in
+the 3D room is built in code. There are no model files.
 
-- **Hi, I'm Yomi.** An illustrated Yomi who watches your cursor, blinks, twitches an ear and swishes a tail. Tap to pet: happy eyes, a purr, floating hearts, and a running pet count.
-- **About me:** a short bio and a pet passport that flips over to show a personality chart.
-- **A day with me:** breakfast, a sunbeam nap, hunting hour and lights out.
-- **Favourite things:** food, toy, nap spot, and one sworn enemy.
-- **Photo evidence:** every photo on a polaroid wall. Tap one to see it big, then use the arrows or swipe.
-- **The Keeper**, and a note **For You** in an envelope at the end.
+**Stack:** Three.js · TypeScript · GLSL · GSAP · Vite
 
-There's depth where it helps: the hero tilts in 3D with the pointer, polaroids lean toward the cursor, the passport flips, and the envelope opens. Motion is switched off for anyone who prefers reduced motion.
+## What's inside
 
-## Make it yours
+Scrolling moves the camera through six stops. A GSAP ScrollTrigger timeline
+drives it. Each stop shows one technique.
 
-- **Yomi's details** live in [`yomi.js`](yomi.js): the tagline, bio, passport, personality stats, favourite things, the day's schedule, photo captions, what Yomi says when petted, and the colours of the illustrated Yomi (fur, markings, chest, eyes, nose). Anything in `[square brackets]` shows as a dotted blank until you fill it in.
-- **Photos** go in [`images/`](images/README.md).
+| Stop | Technique | Where |
+| --- | --- | --- |
+| Hero | The whole room, with Yomi watching your pointer. Click Yomi for a scratch. | `src/main.ts` |
+| 01 Model | **Procedural modelling.** Yomi is made of signed distance functions (ellipsoids, round cones, two cupped ears and carved eye sockets) blended with a smooth minimum. A Web Worker samples them and meshes the surface with *surface nets*. | `src/world/cat/sdf.ts`, `mesher.ts`, `yomi.worker.ts` |
+| 02 Colour | **Shell fur and a colour-point shader.** 12–22 instanced shells grow the fur in a vertex shader. The seal-point colouring is modelled on how it works in real cats: it depends on temperature, so cooler parts (ears, face, paws, tail) are darker. The slider changes the "room temperature". | `src/shaders/fur.*.glsl`, `src/world/cat/yomi.ts` |
+| 03 Shaders | **Shader wall.** Five framed photos use one fragment shader with five looks: liquid, rug-dot halftone, seal-point duotone, mosaic and blue-eyes-only. The frames keep swapping photos with a noise dissolve and react when you hover them. | `src/shaders/photo.*.glsl`, `src/world/frames.ts` |
+| 04 Video | **VideoTexture.** A retro TV plays a real `<video>` as a `THREE.VideoTexture` through a CRT shader (curvature, scanlines, shadow mask, static, on-screen display). Click it to change channel. | `src/world/tv.ts`, `src/shaders/crt.*.glsl` |
+| 05 SSAO | **Ambient occlusion.** `GTAOPass` runs inside an `EffectComposer`. You can switch it off or view the raw AO buffer. Fur shells are kept out of the AO pass. | `src/core/stage.ts` |
+| 06 Photos | The ten real photos, in a plain grid with a lightbox. | `src/ui/album.ts` |
 
-## Run it locally
+The room copies the one in photo 01: green dotted rug with a scalloped edge,
+mustard cushion, black turned lamp, curtain and picture frames. Each piece is
+built from Three.js primitives, extrusions and lathes (`src/world/room.ts`).
 
-It's a static site with no build step. Browsers won't load JavaScript modules straight from disk, so serve the folder:
+Quality adapts to the device: phones get fewer fur shells, less AO and smaller
+shadow maps. You can force a level with `?quality=low` or `?quality=high`, or
+with `?shells=16` and `?dpr=1`. Without WebGL2 the page falls back to the
+photos.
 
-```
-python3 -m http.server
-```
+## Run it
 
-Then open http://localhost:8000.
+Needs Node 20.19+ or 22.12+.
 
-## Publish it
-
-Any static host works. With GitHub Pages: go to **Settings → Pages** and publish from the `main` branch, root folder.
-
-## Files
-
-```
-index.html     the page
-styles.css     the look
-main.js        the behaviour: petting, tilt, passport, photos, lightbox, envelope
-cat.js         the illustrated Yomi and the small icons, as SVG
-yomi.js        everything about Yomi (edit this one)
-images/        the photos
-fonts/         Fraunces, Inter and Caveat, self-hosted (SIL Open Font License)
+```bash
+npm install
+npm run dev       # local dev server
+npm run build     # type-check, then build into dist/
+npm run preview   # serve dist/ locally
 ```
 
-No libraries and no CDNs: everything the site needs is in this folder.
+## Changing the photos or the TV video
+
+- **Photos:** put the full-size images in `public/photos/` (about 1600px on
+  the long side) and smaller copies in `public/photos/sm/` (about 720px). The
+  smaller copies are used as WebGL textures. List them, with a title and a
+  note, in `src/content.ts`. Strip location data before you commit; the
+  current photos have none.
+- **TV:** replace `public/video/yomi-tv.mp4`. Use an H.264 MP4; it always plays muted.
+  The channel titles assume each photo gets `TV_SEGMENT` seconds of video, in
+  the same order as `photos`. Change `TV_SEGMENT` in `src/content.ts` if your
+  clip is cut differently.
+
+## Deploy
+
+`.github/workflows/deploy.yml` builds the site and publishes it to GitHub
+Pages on every push to `main`. In the repository's **Settings → Pages**, set
+**Source** to **GitHub Actions** once.
+
+`vite.config.ts` uses `base: './'`, so `dist/` also works from any static
+host or subfolder.

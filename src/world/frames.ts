@@ -1,0 +1,182 @@
+// ---------------------------------------------------------------------------
+// Shader 专场: five framed photos of Yomi on the back wall. One fragment
+// shader, five looks (liquid, rug-dot halftone, seal-point duotone, mosaic,
+// blue-eyes-only). The frames keep cycling through all the photos with a
+// noise dissolve, and each one comes alive when you hover it.
+// ---------------------------------------------------------------------------
+
+import * as THREE from 'three';
+import gsap from 'gsap';
+import vert from '../shaders/photo.vert.glsl?raw';
+import frag from '../shaders/photo.frag.glsl?raw';
+import { WALL_Z } from './room';
+
+export const EFFECTS = ['Liquid', 'Rug dots', 'Seal point', 'Mosaic', 'Blue eyes'];
+
+export interface PhotoFrame {
+    mesh: THREE.Mesh;
+    material: THREE.ShaderMaterial;
+    photo: number;
+    mode: number;
+}
+
+export interface Wall {
+    group: THREE.Group;
+    frames: PhotoFrame[];
+    centre: THREE.Vector3;
+    width: number;
+    setHover(frame: PhotoFrame | null, uv?: THREE.Vector2): void;
+    update(time: number, active: boolean): void;
+}
+
+const PHOTO_W = 1.0, PHOTO_H = 1.333;
+
+export function buildWall(textures: THREE.Texture[], labelFont: string): Wall {
+    const group = new THREE.Group();
+    const frames: PhotoFrame[] = [];
+    const xs = [-3.2, -1.6, 0, 1.6, 3.2];
+    const y = 3.05;
+    const palette = {
+        uGreen: { value: new THREE.Color('#4d5843') },
+        uDot: { value: new THREE.Color('#d8d5c4') },
+        uSeal: { value: new THREE.Color('#2f2019') },
+        uFawn: { value: new THREE.Color('#b8987a') },
+        uCream: { value: new THREE.Color('#f3ebdf') },
+    };
+    const time = { value: 0 };
+    const woods = [
+        new THREE.MeshStandardMaterial({ color: '#1c1916', roughness: 0.55 }),
+        new THREE.MeshStandardMaterial({ color: '#a77b50', roughness: 0.6 }),
+    ];
+    const matMaterial = new THREE.MeshStandardMaterial({ color: '#f5f0e7', roughness: 0.95 });
+
+    xs.forEach((x, i) => {
+        const tex = textures[i % textures.length];
+        const material = new THREE.ShaderMaterial({
+            vertexShader: vert,
+            fragmentShader: frag,
+            uniforms: {
+                uTexA: { value: tex },
+                uTexB: { value: tex },
+                uSizeA: { value: sizeOf(tex) },
+                uSizeB: { value: sizeOf(tex) },
+                uPlane: { value: new THREE.Vector2(PHOTO_W, PHOTO_H) },
+                uMix: { value: 0 },
+                uHover: { value: 0 },
+                uMouse: { value: new THREE.Vector2(0.5, 0.5) },
+                uTime: time,
+                uMode: { value: i },
+                uLight: { value: 0.96 },
+                ...palette,
+            },
+        });
+        const photo = new THREE.Mesh(new THREE.PlaneGeometry(PHOTO_W, PHOTO_H, 24, 32), material);
+        photo.position.set(x, y, WALL_Z + 0.075);
+
+        // mount (passe-partout) and moulded frame
+        const mount = new THREE.Mesh(new THREE.BoxGeometry(PHOTO_W + 0.26, PHOTO_H + 0.26, 0.02), matMaterial);
+        mount.position.set(x, y, WALL_Z + 0.055);
+        mount.receiveShadow = true;
+        const frame = new THREE.Mesh(frameGeometry(PHOTO_W + 0.26, PHOTO_H + 0.26, 0.075, 0.07), woods[i % 2]);
+        frame.position.set(x, y, WALL_Z + 0.02);
+        frame.castShadow = true;
+        frame.receiveShadow = true;
+
+        // a little museum label underneath
+        const label = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.21), new THREE.MeshStandardMaterial({ map: labelTexture(i, labelFont), roughness: 0.9 }));
+        label.position.set(x, y - PHOTO_H / 2 - 0.4, WALL_Z + 0.012);
+
+        group.add(photo, mount, frame, label);
+        frames.push({ mesh: photo, material, photo: i % textures.length, mode: i });
+    });
+
+    // cycle the photos: one frame at a time, always to a photo not on show
+    let next = frames.length % textures.length;
+    let turn = 0;
+    let clock = 0;
+    const swap = () => {
+        const f = frames[turn % frames.length];
+        turn++;
+        const shown = new Set(frames.map((fr) => fr.photo));
+        let tries = 0;
+        while (shown.has(next) && tries++ < textures.length) next = (next + 1) % textures.length;
+        const tex = textures[next];
+        const u = f.material.uniforms;
+        u.uTexB.value = tex;
+        u.uSizeB.value = sizeOf(tex);
+        f.photo = next;
+        next = (next + 1) % textures.length;
+        gsap.fromTo(u.uMix, { value: 0 }, {
+            value: 1, duration: 1.8, ease: 'power2.inOut',
+            onComplete: () => {
+                u.uTexA.value = u.uTexB.value;
+                u.uSizeA.value = u.uSizeB.value;
+                u.uMix.value = 0;
+            },
+        });
+    };
+
+    let hovered: PhotoFrame | null = null;
+    return {
+        group, frames,
+        centre: new THREE.Vector3(0, y, WALL_Z),
+        width: xs[xs.length - 1] - xs[0] + PHOTO_W + 0.5,
+        setHover(frame, uv) {
+            if (frame !== hovered) {
+                if (hovered) gsap.to(hovered.material.uniforms.uHover, { value: 0, duration: 0.6, ease: 'power2.out', overwrite: true });
+                if (frame) gsap.to(frame.material.uniforms.uHover, { value: 1, duration: 0.8, ease: 'power2.out', overwrite: true });
+                hovered = frame;
+            }
+            if (frame && uv) {
+                const m = frame.material.uniforms.uMouse.value as THREE.Vector2;
+                m.lerp(uv, 0.35);
+            }
+        },
+        update(t, active) {
+            const dt = t - time.value;
+            time.value = t;
+            if (!active) return;
+            clock += dt;
+            if (clock > 3.2) {
+                clock = 0;
+                swap();
+            }
+        },
+    };
+}
+
+function sizeOf(tex: THREE.Texture) {
+    const img = tex.image as { width: number; height: number } | undefined;
+    return new THREE.Vector2(img?.width ?? 3, img?.height ?? 4);
+}
+
+function frameGeometry(w: number, h: number, border: number, depth: number) {
+    const outer = new THREE.Shape();
+    const W = w / 2 + border, H = h / 2 + border;
+    outer.moveTo(-W, -H); outer.lineTo(W, -H); outer.lineTo(W, H); outer.lineTo(-W, H); outer.lineTo(-W, -H);
+    const hole = new THREE.Path();
+    hole.moveTo(-w / 2, -h / 2); hole.lineTo(-w / 2, h / 2); hole.lineTo(w / 2, h / 2); hole.lineTo(w / 2, -h / 2); hole.lineTo(-w / 2, -h / 2);
+    outer.holes.push(hole);
+    return new THREE.ExtrudeGeometry(outer, { depth, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 });
+}
+
+function labelTexture(i: number, font: string) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#f7f3ec';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#2a211c';
+    g.font = `500 22px ${font}`;
+    g.fillText(`Nº ${i + 1}`, 28, 46);
+    g.font = `italic 46px "Instrument Serif", Georgia, serif`;
+    g.fillText(EFFECTS[i], 28, 100);
+    g.font = `500 18px ${font}`;
+    g.fillStyle = '#8a7b6e';
+    g.textAlign = 'right';
+    g.fillText('GLSL · hover me', 484, 46);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+}

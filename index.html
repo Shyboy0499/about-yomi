@@ -1,216 +1,147 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yomi's Adventure</title>
-    <meta name="description" content="Meet Yomi: professional napper, part-time hunter, full-time cat.">
-    <meta name="theme-color" content="#fbf4ea">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='%23008f8c'%3E%3Cellipse cx='20' cy='27' rx='9' ry='7.5'/%3E%3Cellipse cx='9' cy='17' rx='4' ry='5'/%3E%3Cellipse cx='16' cy='10' rx='4' ry='5'/%3E%3Cellipse cx='24' cy='10' rx='4' ry='5'/%3E%3Cellipse cx='31' cy='17' rx='4' ry='5'/%3E%3C/g%3E%3C/svg%3E">
-    <link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css">
+    <title>Yomi</title>
+    <meta name="description" content="Yomi, a seal-point cat with blue eyes, rebuilt in code: procedural modelling, shell fur, GLSL shaders, a VideoTexture TV and SSAO, in Three.js.">
+    <meta name="theme-color" content="#e9e2d8">
+    <meta name="color-scheme" content="light">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M6 34 L9 6 L17 15 Q20 14 23 15 L31 6 L34 34 Z' fill='%233a271d'/%3E%3Ccircle cx='14.5' cy='23' r='3' fill='%236d96bf'/%3E%3Ccircle cx='25.5' cy='23' r='3' fill='%236d96bf'/%3E%3C/svg%3E">
 </head>
 <body>
-    <a class="skip" href="#about">Skip to Yomi’s profile</a>
+    <a class="skip" href="#album">Skip to the photos</a>
 
-    <header class="nav" id="nav">
-        <a class="logo" href="#top" aria-label="Back to the top">
-            <span class="logo-paw" data-icon="paw"></span><span data-name>Yomi</span>
-        </a>
-        <nav class="nav-links" aria-label="Sections">
-            <a href="#about">About</a>
-            <a href="#day">My day</a>
-            <a href="#favourites">Favourites</a>
-            <a href="#photos">Photos</a>
-            <a href="#keeper">Keeper</a>
+    <div class="loader" id="loader" role="status" aria-live="polite">
+        <p class="loader-name">Yomi</p>
+        <div class="loader-bar"><span id="loader-fill"></span></div>
+        <p class="loader-step" id="loader-step">Warming up…</p>
+    </div>
+
+    <canvas id="gl" aria-label="Yomi in 3D, lying on the rug. Move your pointer and Yomi follows it; click to pet." role="img"></canvas>
+
+    <header class="top">
+        <a class="brand" href="#top">Yomi</a>
+        <nav class="chapters-nav" aria-label="Chapters">
+            <a href="#model" data-nav="1"><span>01</span> Model</a>
+            <a href="#colour" data-nav="2"><span>02</span> Colour</a>
+            <a href="#wall" data-nav="3"><span>03</span> Shaders</a>
+            <a href="#tv" data-nav="4"><span>04</span> Video</a>
+            <a href="#light" data-nav="5"><span>05</span> SSAO</a>
+            <a href="#album" data-nav="6"><span>06</span> Photos</a>
         </nav>
-        <button class="pet-chip" id="pet-chip" type="button" aria-label="Pets so far. Tap to pet Yomi.">
-            <span class="pet-chip-heart" data-icon="heart"></span>
-            <span id="pet-count">0</span>
-            <span class="pet-chip-label">pets</span>
-        </button>
+        <p class="pets" aria-live="polite"><span id="pet-count">0</span> scratches</p>
     </header>
 
-    <main id="top">
-        <!-- 1. Hero: Yomi, front and centre -->
-        <section class="hero" id="hero">
+    <main class="story" id="story">
+        <section class="chapter hero" id="top" data-stop="hero">
             <div class="hero-copy">
-                <p class="pill">STARTER!! ❤️‍🔥</p>
-                <h1 class="hero-title">Hi, I’m <em data-name>Yomi</em>.</h1>
-                <p class="lead"><span id="tagline"></span> Welcome to my gallery 🎨 — look around, and yes, you can pet me.</p>
-                <div class="hero-actions">
-                    <button class="btn btn-primary" id="pet-button" type="button">
-                        <span class="btn-icon" data-icon="paw"></span> Pet <span data-name>Yomi</span>
-                    </button>
-                    <a class="btn btn-ghost" href="#photos">See my photos</a>
-                </div>
+                <p class="eyebrow">A seal-point cat, rebuilt in code</p>
+                <h1 class="hero-title" aria-label="Yomi"><span>Y</span><span>o</span><span>m</span><span>i</span></h1>
+                <p class="lead">Blue eyes, chocolate ears, opinions about everything. Move your pointer and Yomi watches it. Click Yomi for a scratch.</p>
+                <ul class="stack" aria-label="Built with">
+                    <li>Three.js</li><li>TypeScript</li><li>GLSL</li><li>GSAP</li><li>Vite</li>
+                </ul>
             </div>
-
-            <div class="stage-wrap" id="stage-wrap">
-                <div class="stage" id="stage">
-                    <div class="arch layer" style="--z: -30px">
-                        <span class="arch-dots"></span>
-                        <span class="arch-sun"></span>
-                    </div>
-                    <div class="cat-holder layer" id="hero-cat" style="--z: 40px" tabindex="0" role="button" aria-label="Pet Yomi"></div>
-                    <span class="sticker layer s1" style="--z: 90px">100% cat</span>
-                    <span class="sticker layer s2" style="--z: 110px">certified napper</span>
-                    <span class="sticker layer s3" style="--z: 70px"><span class="sticker-heart" data-icon="heart"></span> purr-ified</span>
-                    <div class="bubble layer" id="bubble" style="--z: 130px" aria-live="polite"></div>
-                </div>
-                <div class="hearts" id="hearts" aria-hidden="true"></div>
-                <p class="hint" id="hint">tap me to pet</p>
-            </div>
-
-            <p class="scroll-cue">Hope you like it tho 🦚</p>
+            <p class="scroll-cue" aria-hidden="true"><span></span>Scroll for the tour</p>
         </section>
 
-        <div class="ticker-clip" aria-hidden="true"><div class="ticker"><div class="ticker-track" id="ticker"></div></div></div>
-
-        <!-- 2. About + passport -->
-        <section class="section about" id="about">
-            <div class="wrap about-grid">
-                <div class="about-copy" data-reveal>
-                    <p class="eyebrow">About me</p>
-                    <h2 class="title">Small cat,<br><em>big</em> personality.</h2>
-                    <div class="bio" id="bio"></div>
-                    <p class="signature">Signature move: <strong id="signature"></strong></p>
+        <section class="chapter" id="model" data-stop="model">
+            <article class="card right">
+                <p class="eyebrow"><span class="num">01</span> Procedural modelling · 程序化建模</p>
+                <h2>No model files.<br><em>Just maths.</em></h2>
+                <p>Yomi is <b data-stat="parts">31</b> signed-distance shapes (ellipsoids, round cones and two cupped ears) melted together with a smooth minimum. A Web Worker samples them <b data-stat="samples">1.1M</b> times and stitches the surface into <b data-stat="triangles">94k</b> triangles. Then <b data-stat="shells">22</b> shells of fur grow out of it in a vertex shader.</p>
+                <dl class="stats">
+                    <div><dt>Shapes</dt><dd data-stat="parts">–</dd></div>
+                    <div><dt>Samples</dt><dd data-stat="samples">–</dd></div>
+                    <div><dt>Triangles</dt><dd data-stat="triangles">–</dd></div>
+                    <div><dt>Built in</dt><dd data-stat="ms">–</dd></div>
+                </dl>
+                <div class="controls">
+                    <label class="slider">
+                        <span>Fur length</span>
+                        <input type="range" id="fur" min="0" max="100" value="100">
+                    </label>
+                    <button class="toggle" id="mesh-toggle" type="button" aria-pressed="false">Show the mesh</button>
                 </div>
-
-                <div class="passport-wrap" data-reveal>
-                    <button class="passport" id="passport" type="button" aria-pressed="false" aria-label="Pet passport. Tap to flip.">
-                        <span class="passport-inner">
-                            <span class="face front">
-                                <span class="pp-head">
-                                    <span class="pp-title">Pet passport</span>
-                                    <span class="pp-paw" data-icon="paw"></span>
-                                </span>
-                                <span class="pp-body">
-                                    <span class="pp-photo" id="pp-photo"></span>
-                                    <span class="pp-fields" id="pp-fields"></span>
-                                </span>
-                                <span class="pp-mrz" id="pp-mrz"></span>
-                                <span class="stamp">Approved<br>by the<br>keeper</span>
-                            </span>
-                            <span class="face back">
-                                <span class="pp-head">
-                                    <span class="pp-title">Personality</span>
-                                    <span class="pp-sub">out of 10</span>
-                                </span>
-                                <span class="stats" id="stats"></span>
-                            </span>
-                        </span>
-                    </button>
-                    <p class="flip-hint">Tap the passport to flip it ↻</p>
-                </div>
-            </div>
+            </article>
         </section>
 
-        <!-- 3. A day with Yomi -->
-        <section class="section day" id="day">
-            <div class="wrap">
-                <div class="section-head" data-reveal>
-                    <p class="eyebrow">A day with me</p>
-                    <h2 class="title">My very <em>busy</em> schedule.</h2>
+        <section class="chapter" id="colour" data-stop="colour">
+            <article class="card left">
+                <p class="eyebrow"><span class="num">02</span> Shader · colour point</p>
+                <h2>The colour is a<br><em>temperature map.</em></h2>
+                <p>Siamese markings come from a heat-sensitive enzyme: pigment only forms where the body runs cool. That is why Yomi’s ears, face, paws and tail are dark. Every vertex here knows how warm it is, and the fragment shader does the rest.</p>
+                <div class="controls">
+                    <label class="slider temp">
+                        <span>Room temperature</span>
+                        <input type="range" id="cold" min="0" max="100" value="50" aria-valuetext="Mild">
+                        <span class="ends"><i>Warm</i><i>Cold</i></span>
+                    </label>
                 </div>
-                <div class="trail" id="trail" aria-hidden="true"></div>
-                <ol class="day-list" id="day-list"></ol>
-            </div>
+            </article>
         </section>
 
-        <!-- 4. Favourite things -->
-        <section class="section favourites" id="favourites">
-            <div class="wrap">
-                <div class="section-head" data-reveal>
-                    <p class="eyebrow">Favourite things</p>
-                    <h2 class="title">Things I love <em>(and one I don’t)</em>.</h2>
-                </div>
-                <ul class="fav-grid" id="fav-grid"></ul>
-            </div>
+        <section class="chapter wall-chapter" id="wall" data-stop="wall">
+            <article class="card left low">
+                <p class="eyebrow"><span class="num">03</span> Shader 专场</p>
+                <h2>Five photos,<br><em>five fragment shaders.</em></h2>
+                <p>One shader, five looks: liquid, a halftone in the rug’s colours, a seal-point duotone, mosaic and “blue eyes only”. The frames dissolve through all ten real photos. Hover a frame to play with it; click it to see the original.</p>
+            </article>
         </section>
 
-        <!-- 5. Photos -->
-        <section class="section photos" id="photos">
-            <div class="wrap">
-                <div class="section-head split" data-reveal>
-                    <div>
-                        <p class="eyebrow">Show off 😎</p>
-                        <h2 class="title">Photo <em>evidence</em>.</h2>
-                    </div>
-                    <p class="section-note" id="photo-note">Proof that I am, in fact, the cutest. Tap any photo.</p>
+        <section class="chapter" id="tv" data-stop="tv">
+            <article class="card left">
+                <p class="eyebrow"><span class="num">04</span> VideoTexture</p>
+                <h2>Yomi <em>TV.</em></h2>
+                <p>A real <code>&lt;video&gt;</code> streams into a <code>THREE.VideoTexture</code> on a TV that is itself built from code, then through a CRT shader: curvature, scanlines, colour fringing, and static between channels.</p>
+                <div class="controls">
+                    <button class="toggle" id="channel" type="button">Next channel ↻</button>
+                    <p class="now" aria-live="polite">Now showing: <span id="now-showing">The rug is mine</span></p>
                 </div>
-                <div class="wall" id="wall"></div>
-            </div>
+            </article>
         </section>
 
-        <!-- 6. The keeper -->
-        <section class="section keeper" id="keeper">
-            <div class="wrap keeper-grid">
-                <figure class="polaroid keeper-photo" data-reveal style="--r: -4deg">
-                    <span class="ph" id="owner-photo"></span>
-                    <figcaption>the keeper ♥</figcaption>
-                </figure>
-                <div class="keeper-copy" data-reveal>
-                    <p class="eyebrow">The Curator! ✨</p>
-                    <h2 class="title">The <em>Keeper</em>.</h2>
-                    <p class="body-lg">This is me, an ordinary human with an extraordinary love for cats.</p>
-                    <p class="scribble"><span class="arrow">↖</span> my human. opens the treats. 10/10 would adopt again. <span class="by">— <span data-name>Yomi</span></span></p>
+        <section class="chapter" id="light" data-stop="light">
+            <article class="card right">
+                <p class="eyebrow"><span class="num">05</span> SSAO</p>
+                <h2>Shadows in<br><em>the creases.</em></h2>
+                <p>Screen-space ambient occlusion (three.js GTAO) darkens the places light can’t reach: under the chin, where paws meet the rug, along the cushion’s seam. Switch it off to see what it adds, or look at the AO buffer on its own.</p>
+                <div class="controls segmented" role="group" aria-label="Ambient occlusion">
+                    <button type="button" data-ao="on" aria-pressed="true">SSAO on</button>
+                    <button type="button" data-ao="off" aria-pressed="false">Off</button>
+                    <button type="button" data-ao="buffer" aria-pressed="false">AO only</button>
                 </div>
-            </div>
-        </section>
-
-        <!-- 7. For You: the original message, kept word for word -->
-        <section class="section letter-section" id="for-you">
-            <div class="wrap letter-wrap">
-                <p class="eyebrow center">End of path</p>
-                <h2 class="title center">There’s a note <em>for you</em>.</h2>
-
-                <div class="envelope-stage" id="envelope-stage">
-                    <button class="envelope" id="envelope" type="button" aria-expanded="false" aria-controls="letter">
-                        <span class="env-back"></span>
-                        <span class="env-paper"><span class="env-paper-line"></span><span class="env-paper-line"></span><span class="env-paper-line short"></span></span>
-                        <span class="env-pocket"></span>
-                        <span class="env-flap"></span>
-                        <span class="env-seal" data-icon="heart"></span>
-                    </button>
-                    <p class="env-label">Tap to open</p>
-                </div>
-
-                <article class="letter" id="letter" hidden>
-                    <p class="letter-kicker">For You</p>
-                    <p class="letter-lede">Some 'Truth' on you.</p>
-                    <blockquote class="letter-quote">
-                        <p>"I know you’re carrying a lot on your shoulders at such a young age, and that’s not easy at all. But please remember this: the fact that you’re still here, still trying, still waking up to face each day, already proves how strong you are. You don’t have to be perfect, and you don’t have to have everything figured out right now.</p>
-                        <p>Take things one small step at a time. Celebrate even the tiniest wins, like getting out of bed, doing your work, or simply making it through a tough day. Those aren’t “nothing” — they’re proof that you’re stronger than every bad moment that tried to break you.</p>
-                        <p>I genuinely want you to keep believing in yourself, even on the days when it feels like no one else does. Your story is still being written, and this hard chapter does not define the whole book of your life. Please don’t give up on yourself — the future version of you is quietly cheering you on, grateful that you kept going today. 🌟"</p>
-                    </blockquote>
-                    <div class="letter-sign">
-                        <span class="letter-cat" id="letter-cat"></span>
-                        <span>with love, from <span data-name>Yomi</span> &amp; the keeper</span>
-                    </div>
-                </article>
-            </div>
+            </article>
         </section>
     </main>
 
-    <footer class="footer">
-        <div class="wrap footer-inner">
-            <p class="footer-big">Thanks for visiting, from <em data-name>Yomi</em>.</p>
-            <p class="footer-meta"><span data-name>Yomi</span> has been petted <strong id="pet-total">0</strong> times on this device.</p>
-            <a class="btn btn-ghost light" href="#top">Start again with <span data-name>Yomi</span> ↑</a>
+    <section class="album" id="album" aria-labelledby="album-title">
+        <div class="album-head">
+            <p class="eyebrow"><span class="num">06</span> The real one</p>
+            <h2 id="album-title">Ten photos, <em>no shaders.</em></h2>
+            <p>Everything above is code. These are Yomi.</p>
         </div>
+        <ul class="grid" id="grid"></ul>
+    </section>
+
+    <footer class="footer">
+        <p class="footer-name">Yomi</p>
+        <p>Built with Three.js, TypeScript, GLSL, GSAP and Vite. Every shape is code; every photo is real.</p>
+        <a class="back" href="#top">Back to Yomi ↑</a>
     </footer>
 
-    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer" hidden>
-        <button class="lb-btn lb-close" id="lb-close" type="button" aria-label="Close">✕</button>
-        <button class="lb-btn lb-prev" id="lb-prev" type="button" aria-label="Previous photo">←</button>
-        <figure class="lb-figure">
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+        <button class="lb-close" id="lb-close" type="button" aria-label="Close">✕</button>
+        <button class="lb-nav lb-prev" id="lb-prev" type="button" aria-label="Previous photo">←</button>
+        <figure>
             <img id="lb-img" alt="">
-            <figcaption><span id="lb-caption"></span><span class="lb-count" id="lb-count"></span></figcaption>
+            <figcaption><strong id="lb-title"></strong> <span id="lb-note"></span> <span class="lb-count" id="lb-count"></span></figcaption>
         </figure>
-        <button class="lb-btn lb-next" id="lb-next" type="button" aria-label="Next photo">→</button>
+        <button class="lb-nav lb-next" id="lb-next" type="button" aria-label="Next photo">→</button>
     </div>
 
-    <script type="module" src="main.js"></script>
+    <div class="purrs" id="purrs" aria-hidden="true"></div>
+    <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
