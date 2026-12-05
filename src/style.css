@@ -2,7 +2,9 @@
  * floor: 0 FAIL left · fixed: 20 (6a, 7a, 10a, 19, 24b, 26a, 26b, 34, 38i, 39b, 44d, 48, 54, 58, 62, 63, 67, 76, 79, 44c) · structural: 1 waived (77)
  * built: the project · redesign: polish · v2.0.0 */
 /* Hallmark · waive 77 · every chapter card floats over the full-screen WebGL room · the room behind each card is the chapter's mass, so the card stays narrow and Yomi stays in view */
-/* Hallmark · answered F7 · the scratch counter and the stack tags share the pill with the sound button and the chapter nav, one shape for every small object floating over the 3D room */
+/* Hallmark · reworded "No model files. Just maths." to "Cream, with dark points.", "Five photos, five fragment shaders." to "Yomi on the wall.", "Shadows in the creases." to "Lamp on, eyes closing." and "Ten photos, no shaders." to "The real Yomi." · kept · the page is about Yomi and Beibei, not how it was built */
+/* Hallmark · dropped mesh-toggle · the "Show the mesh" button and the AO switch were build demos, with no place on a page about Yomi */
+/* Hallmark · answered F7 · the scratch counter shares the pill with the sound button and the chapter nav, one shape for every small object floating over the 3D room */
 
 :root {
     --bg: #e9e2d8;
@@ -67,7 +69,6 @@ h1, h2 { font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em; m
 h2 { font-size: clamp(2.2rem, 4.2vw, 3.2rem); line-height: 1.02; margin: 0 0 1rem; }
 p, li, figcaption { text-wrap: pretty; }
 p { margin: 0 0 1rem; }
-code { font: 500 0.86em var(--mono); background: var(--wash); padding: 0.08em 0.35em; border-radius: 5px; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
 .skip { position: absolute; left: 12px; top: 12px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; background: var(--ink); color: var(--paper); padding: 0 16px; border-radius: 8px; transform: translateY(-200%); }
@@ -151,8 +152,6 @@ code { font: 500 0.86em var(--mono); background: var(--wash); padding: 0.08em 0.
 .hero-title { font-size: clamp(7rem, 19vw, 17rem); line-height: 0.82; font-style: italic; color: var(--seal); margin: 0 0 0.12em -0.04em; display: flex; }
 .hero-title span { display: inline-block; }
 .lead { font-size: 1.08rem; max-width: 34ch; color: var(--ink-soft); text-shadow: 0 0 2px var(--bg), 0 0 10px var(--bg), 0 0 18px var(--bg); }
-.stack { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 1.2rem 0 0; padding: 0; }
-.stack li { font: 500 0.72rem var(--mono); padding: 4px 12px; border-radius: 999px; background: var(--paper); box-shadow: var(--shadow-pill); }
 
 .card {
     max-width: 430px;
@@ -166,10 +165,6 @@ code { font: 500 0.86em var(--mono); background: var(--wash); padding: 0.08em 0.
 .card p { color: var(--ink-soft); font-size: 0.98rem; }
 .card b, .card strong { font-weight: 600; color: var(--ink); }
 
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 1.2rem 0; padding: 16px 0; border-block: 1px solid var(--line); }
-.stats div { min-width: 0; }
-.stats dt { font: 500 0.75rem/1.3 var(--sans); color: var(--muted); }
-.stats dd { margin: 2px 0 0; font: 400 1.5rem/1.1 var(--serif); font-variant-numeric: tabular-nums; }
 
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 1.1rem; }
 .slider { display: grid; gap: 8px; flex: 1 1 200px; font: 500 0.8rem var(--sans); color: var(--muted); }
@@ -184,7 +179,7 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .temp input[type='range']::-moz-range-track { background: linear-gradient(90deg, var(--track-warm), var(--track-light) 45%, var(--track-cool)); }
 input[type='range']:focus-visible { outline-offset: 4px; }
 
-.toggle, .segmented button {
+.toggle {
     appearance: none; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
     min-height: 44px;
@@ -193,12 +188,11 @@ input[type='range']:focus-visible { outline-offset: 4px; }
     border: 1px solid var(--ink); background: transparent;
     transition: background-color 0.2s, color 0.2s, transform 0.15s var(--ease);
 }
-.toggle:hover, .segmented button:hover { background: var(--wash); }
-.toggle:active, .segmented button:active { transform: scale(0.96); }
-.toggle[aria-pressed='true'], .segmented button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.toggle:hover { background: var(--wash); }
+.toggle:active { transform: scale(0.96); }
+.toggle[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 button:disabled, input:disabled { opacity: 0.45; cursor: not-allowed; }
 button:disabled:active { transform: none; }
-.segmented { gap: 8px; }
 .now { margin: 0; font: 500 0.74rem var(--mono); color: var(--muted); }
 .now span { color: var(--ink); }
 
@@ -255,7 +249,6 @@ button:disabled:active { transform: none; }
     .card.low { margin-top: 0; }
     .card p { font-size: 0.93rem; }
     h2 { font-size: 2.1rem; }
-    .stats dd { font-size: 1.25rem; }
     .intro { padding-bottom: 12vh; }
     .hero-title { font-size: clamp(6rem, 33vw, 10rem); }
     .lightbox { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; padding: 16px; }
@@ -271,8 +264,8 @@ button:disabled:active { transform: none; }
 .no-webgl .hero { background: linear-gradient(180deg, transparent 40%, var(--veil-bg) 85%), var(--hero-photo, none) center 30% / cover no-repeat; }
 
 @media (prefers-reduced-motion: reduce) {
-    .loader-bar span, .bars i, .sound, .still, .still svg, .toggle, .segmented button, .lb-close, .lb-nav { transition: none; }
-    .sound:active, .still:active, .toggle:active, .segmented button:active, .lb-close:active, .lb-nav:active { transform: none; }
+    .loader-bar span, .bars i, .sound, .still, .still svg, .toggle, .lb-close, .lb-nav { transition: none; }
+    .sound:active, .still:active, .toggle:active, .lb-close:active, .lb-nav:active { transform: none; }
     .sound[aria-pressed='true'] .bars i { animation: none; transform: scaleY(0.67); }
     .sound[aria-pressed='true'] .bars i:nth-child(odd) { transform: scaleY(0.92); }
 }

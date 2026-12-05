@@ -8,7 +8,7 @@ export interface Photo {
 }
 
 export const photos: Photo[] = [
-    { file: 'yomi-01.jpg', title: 'The rug is mine', note: 'My spot: the green rug, the mustard cushion, the black lamp. The 3D room is rebuilt from this photo.' },
+    { file: 'yomi-01.jpg', title: 'The rug is mine', note: 'My spot: the green rug, the mustard cushion, the black lamp.' },
     { file: 'yomi-02.jpg', title: 'Is that a treat?', note: 'Eyes up, whiskers forward, fully alert.' },
     { file: 'yomi-03.jpg', title: 'Blep', note: 'A tongue, briefly.' },
     { file: 'yomi-04.jpg', title: 'Under-desk surveillance', note: 'Watching you from the safest spot in the flat.' },

@@ -209,7 +209,7 @@ function labelTexture(i: number, font: string) {
     g.font = `500 18px ${font}`;
     g.fillStyle = '#8a7b6e';
     g.textAlign = 'right';
-    g.fillText('GLSL · hover me', 484, 46);
+    g.fillText('Hover me', 484, 46);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;

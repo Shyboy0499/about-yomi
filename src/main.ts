@@ -10,7 +10,7 @@ import noiseGlsl from './shaders/noise.glsl?raw';
 import YomiWorker from './world/cat/yomi.worker?worker';
 import type { BuildResult } from './world/cat/yomi.worker';
 import { pickQuality } from './core/quality';
-import { createStage, type AOMode } from './core/stage';
+import { createStage } from './core/stage';
 import { buildRoom, onRug, WALL_Z } from './world/room';
 import { buildPawTrail } from './world/paws';
 import { buildShelter, placeShelter } from './world/shelter';
@@ -108,11 +108,10 @@ async function boot() {
     const quality = pickQuality();
     const canvas = $<HTMLCanvasElement>('#gl');
     const stage = createStage(canvas, quality);
-    stage.renderer.localClippingEnabled = true; // the scanner's wireframe is clipped to its band
     const { scene, camera } = stage;
 
     // 1. build Yomi in a worker while textures and fonts load
-    loader.set(0.05, 'Sampling Yomi’s shapes…');
+    loader.set(0.05, 'Waking Yomi…');
     const built = new Promise<BuildResult>((resolve, reject) => {
         const worker = new YomiWorker();
         worker.onmessage = (e: MessageEvent<BuildResult>) => { resolve(e.data); worker.terminate(); };
@@ -148,7 +147,7 @@ async function boot() {
     tv.group.rotation.y = -0.72;
     scene.add(tv.group);
 
-    loader.set(0.6, 'Stitching the surface…');
+    loader.set(0.6, 'Brushing the fur…');
     const data = await built;
     const yomi = new Yomi(data, quality.shells);
     yomi.root.position.y = room.rugTop;
@@ -160,7 +159,6 @@ async function boot() {
     const shelter = buildShelter();
     placeShelter(shelter, -5.0, -1.6, 0.93);
     scene.add(shelter.group);
-    fillStats(data, quality.shells, shelter.stats);
 
     // Yomi's human, kneeling on the cushion from chapter 06 on. Built in a second worker
     // once Yomi is on screen, so it never holds up the loading screen.
@@ -186,7 +184,7 @@ async function boot() {
     ], (x, z) => (onRug(x, z) ? room.rugTop + 0.004 : 0.004));
     scene.add(trail.group);
 
-    loader.set(0.85, 'Compiling shaders…');
+    loader.set(0.85, 'Switching on the lamp…');
     stage.resize();
     camera.position.set(4, 3, 8);
     camera.lookAt(0, 0.8, 0);
@@ -370,18 +368,7 @@ async function boot() {
 
     // 5. controls in the cards
     const fur = $<HTMLInputElement>('#fur');
-    const meshToggle = $<HTMLButtonElement>('#mesh-toggle');
-    fur.addEventListener('input', () => {
-        if (meshToggle.getAttribute('aria-pressed') === 'true') { meshToggle.setAttribute('aria-pressed', 'false'); yomi.showMesh(false); }
-        yomi.setFur(Number(fur.value) / 100);
-    });
-    meshToggle.addEventListener('click', () => {
-        const on = meshToggle.getAttribute('aria-pressed') !== 'true';
-        meshToggle.setAttribute('aria-pressed', String(on));
-        meshToggle.textContent = on ? 'Grow the fur back' : 'Show the mesh';
-        yomi.showMesh(on);
-        if (!on) yomi.setFur(Number(fur.value) / 100);
-    });
+    fur.addEventListener('input', () => yomi.setFur(Number(fur.value) / 100));
     const cold = $<HTMLInputElement>('#cold');
     cold.addEventListener('input', () => {
         const v = Number(cold.value) / 100;
@@ -390,20 +377,13 @@ async function boot() {
     });
     yomi.setCold(0.5);
     $('#channel').addEventListener('click', nextChannel);
-    const aoButtons = $$<HTMLButtonElement>('[data-ao]');
-    for (const b of aoButtons) {
-        b.addEventListener('click', () => {
-            stage.setAO(b.dataset.ao as AOMode);
-            for (const o of aoButtons) o.setAttribute('aria-pressed', String(o === b));
-        });
-    }
 
     // 6. intro
     loader.hide();
     const title = $$('.hero-title span');
     if (!reduceMotion) {
         gsap.from(title, { yPercent: 60, autoAlpha: 0, duration: 0.8, stagger: 0.05, ease: 'power3.out', delay: 0.1 });
-        gsap.from('.hero .lead, .hero .stack', { y: 12, autoAlpha: 0, duration: 0.6, stagger: 0.06, ease: 'power2.out', delay: 0.35 });
+        gsap.from('.hero .lead', { y: 12, autoAlpha: 0, duration: 0.6, ease: 'power2.out', delay: 0.35 });
         gsap.to(intro, { k: 0, duration: 1.1, ease: 'power3.out' });
         yomi.growFur(1.1);
         gsap.delayedCall(1.4, () => yomi.wave());
@@ -420,7 +400,7 @@ async function boot() {
     let sceneTime = 0;
     let lastPick = 0;
     const wallIndex = ids.indexOf('wall'), tvIndex = ids.indexOf('tv');
-    const modelIndex = ids.indexOf('model'), colourIndex = ids.indexOf('colour'), lightIndex = ids.indexOf('light');
+    const colourIndex = ids.indexOf('colour'), lightIndex = ids.indexOf('light');
     const ownerIndex = ids.indexOf('owner');
     const ss = THREE.MathUtils.smoothstep;
     const tvScreen = new THREE.Vector3(), headScreen = new THREE.Vector3();
@@ -469,8 +449,6 @@ async function boot() {
         await stage.renderer.compileAsync(o.root, camera).catch(() => {});
         o.setFade(0);
         pickables.push(...o.hitTargets);
-        for (const el of document.querySelectorAll<HTMLElement>('[data-stat="owner"]')) el.textContent = String(od.stats.parts);
-        for (const el of document.querySelectorAll<HTMLElement>('[data-stat="strands"]')) el.textContent = od.stats.strands.toLocaleString('en-GB');
         owner = o;
     }).catch((err) => console.warn('the human could not be built', err));
     let hadPointer = false;
@@ -555,9 +533,6 @@ async function boot() {
             lastActive = active;
         }
         wall.setStep(Math.floor(THREE.MathUtils.clamp(wallPan, 0, 1) * (wall.frames.length + 0.999)));
-        // 01: a scanner band passes up through Yomi while you read
-        const scan = THREE.MathUtils.clamp((reading[modelIndex] - 0.2) / 0.6, 0, 1);
-        yomi.setScan(Math.abs(T - modelIndex) < 0.45 && scan > 0 && scan < 1 ? -0.1 + scan * 1.85 : null);
         // 02: arrive in thermal view, then the real colours develop as you read on
         yomi.setThermal(ss(T, colourIndex - 0.7, colourIndex - 0.15) * (1 - ss(reading[colourIndex], 0.32, 0.62)));
         // 03 and 04: Yomi watches the wall, then the telly
@@ -769,20 +744,4 @@ function cheekPath(side: number) {
     };
     const a = hit(0.98, 0.22), b = hit(1.12, -0.02);
     return { p0: a.p, n0: a.n, p1: b.p, n1: b.n };
-}
-
-function fillStats(data: BuildResult, shells: number, house: { shingles: number; bulbs: number }) {
-    const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
-    const values: Record<string, string> = {
-        parts: String(data.stats.parts),
-        samples: fmt(data.stats.samples),
-        triangles: fmt(data.stats.triangles),
-        shells: String(shells),
-        shingles: String(house.shingles),
-        bulbs: String(house.bulbs),
-        ms: data.stats.ms >= 1000 ? `${(data.stats.ms / 1000).toFixed(1)} s` : `${data.stats.ms} ms`,
-    };
-    for (const el of document.querySelectorAll<HTMLElement>('[data-stat]')) {
-        el.textContent = values[el.dataset.stat!] ?? el.textContent;
-    }
 }
