@@ -56,7 +56,7 @@
             <article class="card right">
                 <p class="eyebrow"><span class="num">01</span> Procedural modelling · 程序化建模</p>
                 <h2>No model files.<br><em>Just maths.</em></h2>
-                <p>Yomi is <b data-stat="parts">31</b> signed-distance shapes (ellipsoids, round cones and two cupped ears) melted together with a smooth minimum. A Web Worker samples them <b data-stat="samples">1.1M</b> times and stitches the surface into <b data-stat="triangles">94k</b> triangles. Then <b data-stat="shells">22</b> shells of fur grow out of it in a vertex shader.</p>
+                <p>Yomi is <b data-stat="parts">31</b> signed-distance shapes (ellipsoids, round cones and two cupped ears) melted together with a smooth minimum. A Web Worker samples them <b data-stat="samples">1.1M</b> times and stitches the surface into <b data-stat="triangles">94k</b> triangles. Then <b data-stat="shells">22</b> shells of fur grow out of it in a vertex shader. Keep scrolling: a scanner passes up through Yomi and shows the triangles under the fur.</p>
                 <dl class="stats">
                     <div><dt>Shapes</dt><dd data-stat="parts">–</dd></div>
                     <div><dt>Samples</dt><dd data-stat="samples">–</dd></div>
@@ -77,7 +77,7 @@
             <article class="card left">
                 <p class="eyebrow"><span class="num">02</span> Shader · colour point</p>
                 <h2>The colour is a<br><em>temperature map.</em></h2>
-                <p>Siamese markings come from a heat-sensitive enzyme: pigment only forms where the body runs cool. That is why Yomi’s ears, face, paws and tail are dark. Every vertex here knows how warm it is, and the fragment shader does the rest.</p>
+                <p>Siamese markings come from a heat-sensitive enzyme: pigment only forms where the body runs cool. You arrived in thermal view, where blue is cool and yellow is warm; scroll on and the real colours develop out of that heat map. Every vertex knows how warm it is, and the fragment shader does the rest. Make the room cold and the points darken, and the fur fluffs up.</p>
                 <div class="controls">
                     <label class="slider temp">
                         <span>Room temperature</span>
@@ -100,7 +100,7 @@
             <article class="card left">
                 <p class="eyebrow"><span class="num">04</span> VideoTexture</p>
                 <h2>Yomi <em>TV.</em></h2>
-                <p>A real <code>&lt;video&gt;</code> streams into a <code>THREE.VideoTexture</code> on a TV that is itself built from code, then through a CRT shader: curvature, scanlines, colour fringing, and static between channels.</p>
+                <p>A real <code>&lt;video&gt;</code> streams into a <code>THREE.VideoTexture</code> on a TV that is itself built from code, then through a CRT shader: curvature, scanlines, colour fringing, and static between channels. Yomi watches along.</p>
                 <div class="controls">
                     <button class="toggle" id="channel" type="button">Next channel ↻</button>
                     <p class="now" aria-live="polite">Now showing: <span id="now-showing">The rug is mine</span></p>
@@ -112,7 +112,7 @@
             <article class="card right">
                 <p class="eyebrow"><span class="num">05</span> SSAO</p>
                 <h2>Shadows in<br><em>the creases.</em></h2>
-                <p>Screen-space ambient occlusion (three.js GTAO) darkens the places light can’t reach: under the chin, where paws meet the rug, along the cushion’s seam. Switch it off to see what it adds, or look at the AO buffer on its own.</p>
+                <p>Screen-space ambient occlusion (three.js GTAO) darkens the places light can’t reach: under the chin, where paws meet the rug, along the cushion’s seam. Scroll on and the afternoon turns to evening: the window light fades, the lamp takes over, Yomi gets sleepy, and the soft shadows do more of the work. Switch SSAO off to see what it adds, or look at the AO buffer on its own.</p>
                 <div class="controls segmented" role="group" aria-label="Ambient occlusion">
                     <button type="button" data-ao="on" aria-pressed="true">SSAO on</button>
                     <button type="button" data-ao="off" aria-pressed="false">Off</button>

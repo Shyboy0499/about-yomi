@@ -7,7 +7,7 @@
 // follows body temperature), how long the fur is, and where the nose leather
 // and inner ears are. The mesher in the worker samples all of this.
 //
-// Units: Yomi lies on y = 0, faces +z and is about 2.4 units nose to rump.
+// Units: Yomi sits on y = 0, faces +z and is about 1.8 units to the ear tips.
 // This file has no imports so it runs unchanged inside the Web Worker.
 // ---------------------------------------------------------------------------
 
@@ -32,7 +32,7 @@ export interface Attributes {
 }
 
 export interface Group {
-    name: 'body' | 'head' | 'tail';
+    name: 'body' | 'head' | 'tail' | 'paw';
     parts: Part[];
     min: [number, number, number];
     max: [number, number, number];
@@ -103,13 +103,14 @@ function roundCone(a: V3, b: V3, r1: number, r2: number) {
 // --- the ears ----------------------------------------------------------------
 // A flattened round cone with a hollow scooped out of the front. Built in a
 // local frame (up = +y, opening = +z), then splayed, turned and tipped back.
+// Kitten ears: short, wide at the base and soft at the tip.
 
-const EAR = { base: [0.19, 1.165, 0.42] as V3, height: 0.37, r1: 0.155, r2: 0.024, flat: 2.0 };
+const EAR = { base: [0.215, 1.325, 0.08] as V3, height: 0.31, r1: 0.152, r2: 0.044, flat: 1.8 };
 
 function earFrame(side: number) {
-    const roll = side * -0.43; // lean outwards
-    const yaw = side * 0.42;   // opening turns slightly to the side
-    const pitch = -0.14;       // tip leans back
+    const roll = side * -0.44; // lean outwards
+    const yaw = side * 0.36;   // opening turns slightly to the side
+    const pitch = -0.12;       // tip leans back
     const cr = Math.cos(roll), sr = Math.sin(roll);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -133,7 +134,7 @@ function earFrame(side: number) {
 }
 
 const earShell = roundCone([0, 0, 0], [0, EAR.height, 0], EAR.r1, EAR.r2);
-const earHollow = roundCone([0, 0.07, 0.085], [0, EAR.height * 0.9, 0.03], EAR.r1 * 0.74, 0.012);
+const earHollow = roundCone([0, 0.06, 0.08], [0, EAR.height * 0.86, 0.03], EAR.r1 * 0.72, 0.024);
 
 function ear(side: number) {
     const toLocal = earFrame(side);
@@ -161,98 +162,122 @@ function ear(side: number) {
 
 export const LANDMARKS = {
     /** head turns around this point */
-    neck: [0, 0.72, 0.36] as V3,
-    /** eyeball centres and radius */
-    eyes: [[-0.128, 1.0, 0.69], [0.128, 1.0, 0.69]] as V3[],
-    eyeRadius: 0.071,
-    nose: [0, 0.878, 0.8] as V3,
+    neck: [0, 0.82, 0.04] as V3,
+    /** eyeball centres and radius: big, round and wide apart */
+    eyes: [[-0.16, 1.055, 0.345], [0.16, 1.055, 0.345]] as V3[],
+    eyeRadius: 0.118,
+    nose: [0, 0.962, 0.468] as V3,
+    /** the waving front leg turns around this point */
+    shoulder: [0.125, 0.5, 0.15] as V3,
     /** tail turns around this point */
-    tailRoot: [0.1, 0.2, -1.02] as V3,
+    tailRoot: [-0.1, 0.14, -0.4] as V3,
 };
 
-// --- body --------------------------------------------------------------------
+// --- body: sitting up, round and compact ---------------------------------------
 
 function bodyGroup(): Group {
-    const legL = roundCone([-0.19, 0.3, 0.32], [-0.212, 0.085, 0.9], 0.125, 0.083);
-    const legR = roundCone([0.19, 0.3, 0.32], [0.232, 0.085, 0.86], 0.125, 0.083);
+    const leg = roundCone([-0.125, 0.52, 0.17], [-0.115, 0.075, 0.27], 0.09, 0.07);
+    const back = (_x: number, y: number, z: number) => 0.93 - 0.2 * smoothstep(-0.02, -0.34, z) * smoothstep(0.25, 0.75, y);
     const parts: Part[] = [
-        { name: 'torso', d: ellipsoid(0, 0.36, -0.32, 0.47, 0.4, 0.8), k: 0, warm: (_x, y) => 0.95 - 0.24 * smoothstep(0.36, 0.74, y), fur: 1 },
-        { name: 'chest', d: ellipsoid(0, 0.42, 0.26, 0.39, 0.4, 0.36), k: 0.2, warm: 1, fur: 1.15 },
-        { name: 'neck', d: ellipsoid(0, 0.62, 0.36, 0.27, 0.25, 0.24), k: 0.16, warm: 0.97, fur: 1.15 },
-        { name: 'haunch-l', d: ellipsoid(-0.31, 0.3, -0.8, 0.25, 0.3, 0.38), k: 0.13, warm: 0.74, fur: 1 },
-        { name: 'haunch-r', d: ellipsoid(0.31, 0.3, -0.8, 0.25, 0.3, 0.38), k: 0.13, warm: 0.74, fur: 1 },
-        { name: 'hind-paw-l', d: ellipsoid(-0.4, 0.07, -0.46, 0.1, 0.07, 0.17), k: 0.08, warm: 0.1, fur: 0.5 },
-        { name: 'hind-paw-r', d: ellipsoid(0.41, 0.07, -0.5, 0.1, 0.07, 0.17), k: 0.08, warm: 0.1, fur: 0.5 },
-        { name: 'foreleg-l', d: legL.d, k: 0.08, warm: (x, y, z) => mix(0.72, 0.14, legL.t(x, y, z)), fur: (x, y, z) => mix(0.9, 0.55, legL.t(x, y, z)) },
-        { name: 'foreleg-r', d: legR.d, k: 0.08, warm: (x, y, z) => mix(0.72, 0.14, legR.t(x, y, z)), fur: (x, y, z) => mix(0.9, 0.55, legR.t(x, y, z)) },
-        { name: 'paw-l', d: ellipsoid(-0.215, 0.07, 0.99, 0.1, 0.072, 0.13), k: 0.05, warm: 0.07, fur: 0.45 },
-        { name: 'paw-r', d: ellipsoid(0.236, 0.07, 0.95, 0.1, 0.072, 0.13), k: 0.05, warm: 0.07, fur: 0.45 },
+        { name: 'base', d: ellipsoid(0, 0.3, -0.06, 0.44, 0.3, 0.41), k: 0, warm: back, fur: 1 },
+        { name: 'torso', d: ellipsoid(0, 0.48, -0.04, 0.34, 0.33, 0.33), k: 0.18, warm: back, fur: 1 },
+        { name: 'chest', d: ellipsoid(0, 0.57, 0.12, 0.26, 0.25, 0.22), k: 0.15, warm: 1, fur: 1.25 },
+        { name: 'neck', d: ellipsoid(0, 0.78, 0.06, 0.22, 0.15, 0.2), k: 0.14, warm: 0.97, fur: 1.15 },
+        { name: 'haunch-l', d: ellipsoid(-0.25, 0.26, -0.1, 0.2, 0.24, 0.3), k: 0.12, warm: 0.8, fur: 1 },
+        { name: 'haunch-r', d: ellipsoid(0.25, 0.26, -0.1, 0.2, 0.24, 0.3), k: 0.12, warm: 0.8, fur: 1 },
+        { name: 'hind-foot-l', d: ellipsoid(-0.28, 0.055, 0.17, 0.085, 0.055, 0.13), k: 0.07, warm: 0.14, fur: 0.5 },
+        { name: 'hind-foot-r', d: ellipsoid(0.28, 0.055, 0.17, 0.085, 0.055, 0.13), k: 0.07, warm: 0.14, fur: 0.5 },
+        { name: 'foreleg', d: leg.d, k: 0.07, warm: (x, y, z) => mix(0.78, 0.18, leg.t(x, y, z)), fur: (x, y, z) => mix(0.9, 0.55, leg.t(x, y, z)) },
+        { name: 'paw', d: ellipsoid(-0.115, 0.05, 0.31, 0.08, 0.052, 0.095), k: 0.05, warm: 0.12, fur: 0.45 },
     ];
-    return finishGroup('body', parts, [-0.64, -0.03, -1.22], [0.64, 0.96, 1.16], 0.02, { floor: true });
+    return finishGroup('body', parts, [-0.52, -0.03, -0.52], [0.52, 0.98, 0.46], 0.016, { floor: true });
 }
 
-// --- head --------------------------------------------------------------------
+// --- the other front leg, separate so Yomi can wave it ---------------------------
+
+function pawGroup(): Group {
+    const leg = roundCone([0.125, 0.52, 0.17], [0.115, 0.075, 0.27], 0.09, 0.07);
+    const parts: Part[] = [
+        { name: 'wave-leg', d: leg.d, k: 0, warm: (x, y, z) => mix(0.78, 0.18, leg.t(x, y, z)), fur: (x, y, z) => mix(0.9, 0.55, leg.t(x, y, z)) },
+        { name: 'wave-paw', d: ellipsoid(0.115, 0.05, 0.31, 0.08, 0.052, 0.095), k: 0.05, warm: 0.12, fur: 0.45 },
+    ];
+    // toe beans on the sole: one big pad and four little ones
+    const beans: [number, number, number, number][] = [
+        [0.115, 0.292, 0.034, 0.027],
+        [0.072, 0.338, 0.015, 0.016], [0.101, 0.352, 0.015, 0.016], [0.129, 0.352, 0.015, 0.016], [0.158, 0.338, 0.015, 0.016],
+    ];
+    return finishGroup('paw', parts, [-0.0, -0.03, 0.04], [0.25, 0.64, 0.44], 0.011, {
+        floor: true,
+        extra: (x, y, z, out) => {
+            if (y > 0.02) return;
+            let b = 0;
+            for (const [cx, cz, rx, rz] of beans) b = Math.max(b, 1 - smoothstep(0.75, 1.05, Math.hypot((x - cx) / rx, (z - cz) / rz)));
+            out.inner = b * (1 - smoothstep(0.004, 0.02, y));
+            out.fur *= 1 - out.inner;
+        },
+    });
+}
+
+// --- head: big, round and chubby-cheeked --------------------------------------
 
 function headGroup(): Group {
     const earL = ear(-1), earR = ear(1);
     const [eyeL, eyeR] = LANDMARKS.eyes;
+    const noseC = LANDMARKS.nose;
     const parts: Part[] = [
-        { name: 'cranium', d: ellipsoid(0, 1.0, 0.46, 0.33, 0.29, 0.31), k: 0, warm: 0.74, fur: 0.72 },
-        { name: 'cheek-l', d: ellipsoid(-0.155, 0.87, 0.575, 0.19, 0.155, 0.17), k: 0.1, warm: 0.86, fur: 0.85 },
-        { name: 'cheek-r', d: ellipsoid(0.155, 0.87, 0.575, 0.19, 0.155, 0.17), k: 0.1, warm: 0.86, fur: 0.85 },
-        { name: 'bridge', d: ellipsoid(0, 0.96, 0.71, 0.075, 0.07, 0.09), k: 0.08, warm: 0.5, fur: 0.4 },
-        { name: 'muzzle', d: ellipsoid(0, 0.835, 0.725, 0.125, 0.088, 0.1), k: 0.07, warm: 0.4, fur: 0.35 },
-        { name: 'pad-l', d: ellipsoid(-0.058, 0.828, 0.762, 0.07, 0.058, 0.06), k: 0.03, warm: 0.4, fur: 0.35 },
-        { name: 'pad-r', d: ellipsoid(0.058, 0.828, 0.762, 0.07, 0.058, 0.06), k: 0.03, warm: 0.4, fur: 0.35 },
-        { name: 'chin', d: ellipsoid(0, 0.765, 0.69, 0.075, 0.05, 0.07), k: 0.05, warm: 0.45, fur: 0.4 },
-        { name: 'nose', d: ellipsoid(LANDMARKS.nose[0], LANDMARKS.nose[1], LANDMARKS.nose[2], 0.046, 0.032, 0.04), k: 0.04, warm: 0.2, fur: 0 },
-        { name: 'neck-plug', d: ellipsoid(0, 0.72, 0.38, 0.23, 0.23, 0.21), k: 0.12, warm: 0.92, fur: 1.1 },
+        { name: 'cranium', d: ellipsoid(0, 1.1, 0.1, 0.4, 0.355, 0.36), k: 0, warm: 0.8, fur: 0.68 },
+        { name: 'cheek-l', d: ellipsoid(-0.19, 0.97, 0.25, 0.235, 0.185, 0.2), k: 0.12, warm: 0.9, fur: 0.85 },
+        { name: 'cheek-r', d: ellipsoid(0.19, 0.97, 0.25, 0.235, 0.185, 0.2), k: 0.12, warm: 0.9, fur: 0.85 },
+        { name: 'muzzle', d: ellipsoid(0, 0.925, 0.4, 0.115, 0.07, 0.08), k: 0.07, warm: 0.5, fur: 0.3 },
+        { name: 'pad-l', d: ellipsoid(-0.052, 0.918, 0.43, 0.064, 0.05, 0.05), k: 0.03, warm: 0.5, fur: 0.3 },
+        { name: 'pad-r', d: ellipsoid(0.052, 0.918, 0.43, 0.064, 0.05, 0.05), k: 0.03, warm: 0.5, fur: 0.3 },
+        { name: 'chin', d: ellipsoid(0, 0.86, 0.39, 0.06, 0.04, 0.05), k: 0.05, warm: 0.55, fur: 0.35 },
+        { name: 'nose', d: ellipsoid(noseC[0], noseC[1], noseC[2], 0.036, 0.024, 0.028), k: 0.03, warm: 0.3, fur: 0 },
+        { name: 'neck-plug', d: ellipsoid(0, 0.82, 0.04, 0.24, 0.2, 0.22), k: 0.12, warm: 0.94, fur: 1.1 },
         { name: 'ear-l', d: earL.d, k: 0.06, warm: 0, fur: 0.45 },
         { name: 'ear-r', d: earR.d, k: 0.06, warm: 0, fur: 0.45 },
     ];
     const sockL = sphere(eyeL[0], eyeL[1], eyeL[2] + 0.004, LANDMARKS.eyeRadius + 0.006);
     const sockR = sphere(eyeR[0], eyeR[1], eyeR[2] + 0.004, LANDMARKS.eyeRadius + 0.006);
 
-    // The Siamese mask: dark over the muzzle and round the eyes.
-    const maskC = [0, 0.9, 0.78], maskR = [0.225, 0.215, 0.3];
+    // A kitten's mask: soft, centred on the nose, fading out round the eyes.
+    const maskC = [0, 0.96, 0.47], maskR = [0.17, 0.135, 0.24];
     const mask = (x: number, y: number, z: number) => {
         const u = (x - maskC[0]) / maskR[0], v = (y - maskC[1]) / maskR[1], w = (z - maskC[2]) / maskR[2];
-        return 1 - smoothstep(0.7, 1.22, Math.sqrt(u * u + v * v + w * w));
+        return 1 - smoothstep(0.45, 1.2, Math.sqrt(u * u + v * v + w * w));
     };
-    const noseC = LANDMARKS.nose;
-    const group = finishGroup('head', parts, [-0.46, 0.45, 0.1], [0.46, 1.62, 0.92], 0.0115, {
+    return finishGroup('head', parts, [-0.47, 0.58, -0.3], [0.47, 1.7, 0.56], 0.0115, {
         carve: (x, y, z, d) => smax(smax(d, -sockL(x, y, z), 0.025), -sockR(x, y, z), 0.025),
         extra: (x, y, z, out) => {
             const m = mask(x, y, z);
-            out.warm = Math.min(out.warm, mix(out.warm, 0.03, m));
+            out.warm = Math.min(out.warm, mix(out.warm, 0.18, m));
             const de = Math.min(
                 Math.hypot(x - eyeL[0], y - eyeL[1], z - eyeL[2]),
                 Math.hypot(x - eyeR[0], y - eyeR[1], z - eyeR[2]),
             );
-            out.fur *= mix(0.12, 1, smoothstep(0.08, 0.14, de));
+            out.fur *= mix(0.12, 1, smoothstep(0.1, 0.16, de));
             // nose leather: the front of the little nose ellipsoid
-            const dn = Math.hypot((x - noseC[0]) / 0.046, (y - noseC[1]) / 0.032, (z - noseC[2]) / 0.04);
-            out.nose = (1 - smoothstep(1.12, 1.45, dn)) * smoothstep(noseC[2] - 0.01, noseC[2] + 0.025, z);
+            const dn = Math.hypot((x - noseC[0]) / 0.036, (y - noseC[1]) / 0.024, (z - noseC[2]) / 0.028);
+            out.nose = (1 - smoothstep(1.15, 1.5, dn)) * smoothstep(noseC[2] - 0.012, noseC[2] + 0.02, z);
             out.fur *= 1 - out.nose;
             out.inner = Math.max(earL.inner(x, y, z), earR.inner(x, y, z));
             if (out.inner > 0) out.fur = mix(out.fur, 0.75, out.inner);
         },
     });
-    return group;
 }
 
-// --- tail --------------------------------------------------------------------
+// --- tail: wrapped round the front paws ---------------------------------------
 
 function tailGroup(): Group {
     const pts: V3[] = [
         LANDMARKS.tailRoot,
-        [0.3, 0.115, -1.22],
-        [0.58, 0.078, -1.14],
-        [0.77, 0.072, -0.8],
-        [0.83, 0.07, -0.4],
-        [0.78, 0.068, -0.06],
+        [-0.33, 0.1, -0.38],
+        [-0.47, 0.085, -0.15],
+        [-0.45, 0.08, 0.1],
+        [-0.33, 0.075, 0.3],
+        [-0.15, 0.072, 0.41],
     ];
-    const radii = [0.088, 0.083, 0.078, 0.074, 0.07, 0.063];
+    const radii = [0.085, 0.08, 0.077, 0.074, 0.07, 0.062];
     const parts: Part[] = [];
     const n = pts.length - 1;
     for (let i = 0; i < n; i++) {
@@ -262,11 +287,11 @@ function tailGroup(): Group {
             name: `tail-${i}`,
             d: seg.d,
             k: 0.05,
-            warm: (x, y, z) => mix(0.4, 0.0, Math.pow(mix(s0, s1, seg.t(x, y, z)), 0.8)),
-            fur: 0.95,
+            warm: (x, y, z) => mix(0.45, 0.0, Math.pow(mix(s0, s1, seg.t(x, y, z)), 0.8)),
+            fur: 1.15,
         });
     }
-    return finishGroup('tail', parts, [-0.02, -0.03, -1.36], [0.97, 0.33, 0.06], 0.016, { floor: true });
+    return finishGroup('tail', parts, [-0.6, -0.03, -0.52], [0.0, 0.26, 0.52], 0.015, { floor: true });
 }
 
 // --- assembling ----------------------------------------------------------------
@@ -316,5 +341,5 @@ function finishGroup(name: Group['name'], parts: Part[], min: Group['min'], max:
 }
 
 export function buildGroups(): Group[] {
-    return [bodyGroup(), headGroup(), tailGroup()];
+    return [bodyGroup(), headGroup(), tailGroup(), pawGroup()];
 }

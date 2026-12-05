@@ -193,6 +193,8 @@ input[type='range']:focus-visible { outline: 2px solid var(--blue); outline-offs
 .lb-close { position: absolute; top: 18px; right: 18px; }
 
 .purrs { position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; }
+.w-mask { padding: 0 0.04em 0.14em; margin: 0 -0.04em -0.14em; }
+.zzz { position: absolute; font: italic 400 1.5rem var(--serif); color: #5b4a6e; transform: translate(-50%, -50%); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); }
 .purr { position: absolute; font: italic 400 1.6rem var(--serif); color: var(--seal); white-space: nowrap; transform: translate(-50%, -50%); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); }
 
 /* --- small screens ------------------------------------------------------ */

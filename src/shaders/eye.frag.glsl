@@ -50,6 +50,13 @@ void main() {
     float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
     col += uLightColor * spec + fres * 0.1;
 
+    // two big sparkles that always face the camera, as in a cartoon
+    vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    float s1 = smoothstep(0.962, 0.972, dot(N, normalize(V + camUp * 0.5 - camRight * 0.38)));
+    float s2 = smoothstep(0.986, 0.991, dot(N, normalize(V - camUp * 0.32 + camRight * 0.3)));
+    col = mix(col, vec3(1.0), max(s1, s2 * 0.9));
+
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

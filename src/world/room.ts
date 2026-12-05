@@ -12,7 +12,10 @@ export interface Room {
     group: THREE.Group;
     sun: THREE.DirectionalLight;
     hemi: THREE.HemisphereLight;
+    lamp: THREE.PointLight;
     rugTop: number;
+    /** 0 = bright afternoon … 1 = dusk with the lamp on */
+    setEvening(v: number): void;
     update(time: number): void;
 }
 
@@ -75,8 +78,23 @@ export function buildRoom(quality: { shadowSize: number }): Room {
     sun.shadow.radius = 5;
     group.add(sun, sun.target);
 
+    // dusk: the window light warms and fades, the lamp takes over
+    const day = { sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), ground: hemi.groundColor.clone(), hemiI: hemi.intensity };
+    const dusk = { sun: new THREE.Color('#ffa772'), sunI: 1.1, sky: new THREE.Color('#d8cdd8'), ground: new THREE.Color('#77665c'), hemiI: 0.86 };
+    const shadeMat = lamp.shade.material as THREE.MeshStandardMaterial;
+    const lerp = THREE.MathUtils.lerp;
+
     return {
-        group, sun, hemi, rugTop: rug.top,
+        group, sun, hemi, lamp: lamp.bulb, rugTop: rug.top,
+        setEvening(v) {
+            sun.color.copy(day.sun).lerp(dusk.sun, v);
+            sun.intensity = lerp(day.sunI, dusk.sunI, v);
+            hemi.color.copy(day.sky).lerp(dusk.sky, v);
+            hemi.groundColor.copy(day.ground).lerp(dusk.ground, v);
+            hemi.intensity = lerp(day.hemiI, dusk.hemiI, v);
+            lamp.bulb.intensity = lerp(6, 16, v);
+            shadeMat.emissiveIntensity = lerp(0.55, 1.7, v);
+        },
         update(time) {
             curtain.update(time);
         },
@@ -87,6 +105,8 @@ export function buildRoom(quality: { shadowSize: number }): Room {
 
 const RUG_R = 2.55;
 const rugRadius = (th: number) => RUG_R * (1 + 0.07 * Math.sin(2 * th + 0.6) + 0.04 * Math.sin(3 * th + 2.1) + 0.025 * Math.sin(5 * th + 0.3));
+/** whether a floor point (x, z) is on the rug, with a little margin from its edge */
+export const onRug = (x: number, z: number) => Math.hypot(x, z) < rugRadius(Math.atan2(-z, x)) - 0.08;
 
 function buildRug() {
     const shape = new THREE.Shape();
@@ -272,7 +292,7 @@ function buildLamp() {
     bulb.position.y = y1 + 0.1;
     const group = new THREE.Group();
     group.add(stand, shade, bulb);
-    return { group };
+    return { group, shade, bulb };
 }
 
 // --- curtain ----------------------------------------------------------------------

@@ -8,18 +8,23 @@ the 3D room is built in code. There are no model files.
 ## What's inside
 
 Scrolling moves the camera through six stops. A GSAP ScrollTrigger timeline
-drives it. Each stop shows one technique.
+drives it. Each stop shows one technique, and something happens in the room
+while you read it.
 
 | Stop | Technique | Where |
 | --- | --- | --- |
-| Hero | The whole room, with Yomi watching your pointer. Click Yomi for a scratch. | `src/main.ts` |
-| 01 Model | **Procedural modelling.** Yomi is made of signed distance functions (ellipsoids, round cones, two cupped ears and carved eye sockets) blended with a smooth minimum. A Web Worker samples them and meshes the surface with *surface nets*. | `src/world/cat/sdf.ts`, `mesher.ts`, `yomi.worker.ts` |
-| 02 Colour | **Shell fur and a colour-point shader.** 12–22 instanced shells grow the fur in a vertex shader. The seal-point colouring is modelled on how it works in real cats: it depends on temperature, so cooler parts (ears, face, paws, tail) are darker. The slider changes the "room temperature". | `src/shaders/fur.*.glsl`, `src/world/cat/yomi.ts` |
-| 03 Shaders | **Shader wall.** Five framed photos use one fragment shader with five looks: liquid, rug-dot halftone, seal-point duotone, mosaic and blue-eyes-only. The frames keep swapping photos with a noise dissolve and react when you hover them. | `src/shaders/photo.*.glsl`, `src/world/frames.ts` |
-| 04 Video | **VideoTexture.** A retro TV plays a real `<video>` as a `THREE.VideoTexture` through a CRT shader (curvature, scanlines, shadow mask, static, on-screen display). Click it to change channel. | `src/world/tv.ts`, `src/shaders/crt.*.glsl` |
-| 05 SSAO | **Ambient occlusion.** `GTAOPass` runs inside an `EffectComposer`. You can switch it off or view the raw AO buffer. Fur shells are kept out of the AO pass. | `src/core/stage.ts` |
+| Hero | The whole room. Yomi waves hello and watches your pointer. Click Yomi for a scratch; every third scratch gets a blep, every fifth a wave. | `src/main.ts` |
+| 01 Model | **Procedural modelling.** Yomi is a sitting kitten made of signed distance functions (ellipsoids, round cones, two cupped ears and carved eye sockets) blended with a smooth minimum: big head, chubby cheeks, a tail wrapped round the front paws, toe beans. A Web Worker samples them and meshes the surface with *surface nets*. As you read, a scanner band passes up through Yomi, hides the fur and shows the triangles underneath. | `src/world/cat/sdf.ts`, `mesher.ts`, `yomi.worker.ts` |
+| 02 Colour | **Shell fur and a colour-point shader.** 12–22 instanced shells grow the fur in a vertex shader. The seal-point colouring is modelled on how it works in real cats: it depends on temperature, so cooler parts (ears, face, paws, tail) are darker. You arrive in a thermal view and the real colours develop out of it as you read. The slider changes the "room temperature"; when it is cold the fur puffs up and Yomi shivers. | `src/shaders/fur.*.glsl`, `src/world/cat/yomi.ts` |
+| 03 Shaders | **Shader wall.** Five framed photos use one fragment shader with five looks: liquid, rug-dot halftone, seal-point duotone, mosaic and blue-eyes-only. The frames hang on nails and swing when you arrive; they keep swapping photos with a noise dissolve and tilt when you hover them. Yomi turns to look at them. | `src/shaders/photo.*.glsl`, `src/world/frames.ts` |
+| 04 Video | **VideoTexture.** A retro TV plays a real `<video>` as a `THREE.VideoTexture` through a CRT shader (curvature, scanlines, shadow mask, static, on-screen display). Click it to change channel; Yomi watches along and does a little head tilt at each new channel. | `src/world/tv.ts`, `src/shaders/crt.*.glsl` |
+| 05 SSAO | **Ambient occlusion.** `GTAOPass` runs inside an `EffectComposer`. You can switch it off or view the raw AO buffer. Fur shells are kept out of the AO pass. As you read, the afternoon turns to evening: the window light fades, the floor lamp takes over, and Yomi gets sleepy. | `src/core/stage.ts`, `src/world/room.ts` |
 | 06 Photos | The ten real photos, in a plain grid with a lightbox. | `src/ui/album.ts` |
 | Sound | **Generated music.** The sound button plays a lo-fi loop made live with the Web Audio API: FM electric-piano chords, bass, soft drums, a melody that never repeats exactly, tape wobble and vinyl crackle. No audio files. | `src/audio/music.ts` |
+
+Between stops, a trail of paw prints walks across the floor from one
+chapter's subject to the next (`src/world/paws.ts`), and each chapter heading
+writes itself in word by word with GSAP's SplitText.
 
 The room copies the one in photo 01: green dotted rug with a scalloped edge,
 mustard cushion, black turned lamp, curtain and picture frames. Each piece is

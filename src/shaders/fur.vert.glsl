@@ -7,6 +7,7 @@ attribute vec2 aMisc;
 uniform float uShells;
 uniform float uFurLength;
 uniform float uGrow;
+uniform float uPuff;
 uniform float uTime;
 uniform float uPurr;
 uniform float uWind;
@@ -25,7 +26,7 @@ void main() {
 #else
     float layer = 0.0;
 #endif
-    float len = uFurLength * aFur * uGrow;
+    float len = uFurLength * aFur * uGrow * (1.0 + uPuff);
     vec3 p = position + normal * len * layer;
 
     // the tips droop a little and sway; purring makes the coat shiver

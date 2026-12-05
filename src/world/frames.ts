@@ -18,6 +18,10 @@ export interface PhotoFrame {
     material: THREE.ShaderMaterial;
     photo: number;
     mode: number;
+    /** hangs from a nail, so it can swing */
+    hang: THREE.Group;
+    swing: { angle: number };
+    tilt: number;
 }
 
 export interface Wall {
@@ -26,6 +30,8 @@ export interface Wall {
     centre: THREE.Vector3;
     width: number;
     setHover(frame: PhotoFrame | null, uv?: THREE.Vector2): void;
+    /** set every frame swinging on its nail, as if someone walked past */
+    nudge(): void;
     update(time: number, active: boolean): void;
 }
 
@@ -49,6 +55,10 @@ export function buildWall(textures: THREE.Texture[], labelFont: string): Wall {
         new THREE.MeshStandardMaterial({ color: '#a77b50', roughness: 0.6 }),
     ];
     const matMaterial = new THREE.MeshStandardMaterial({ color: '#f5f0e7', roughness: 0.95 });
+    const nailMaterial = new THREE.MeshStandardMaterial({ color: '#3b342d', roughness: 0.4, metalness: 0.6 });
+    const stringMaterial = new THREE.MeshStandardMaterial({ color: '#5a4f45', roughness: 0.8 });
+    const drop = PHOTO_H / 2 + 0.42; // nail height above the photo's centre
+    const frameTop = PHOTO_H / 2 + 0.205;
 
     xs.forEach((x, i) => {
         const tex = textures[i % textures.length];
@@ -70,24 +80,40 @@ export function buildWall(textures: THREE.Texture[], labelFont: string): Wall {
                 ...palette,
             },
         });
+        // everything that swings hangs from a nail above the frame
+        const hang = new THREE.Group();
+        hang.position.set(x, y + drop, WALL_Z);
         const photo = new THREE.Mesh(new THREE.PlaneGeometry(PHOTO_W, PHOTO_H, 24, 32), material);
-        photo.position.set(x, y, WALL_Z + 0.075);
+        photo.position.set(0, -drop, 0.075);
 
         // mount (passe-partout) and moulded frame
         const mount = new THREE.Mesh(new THREE.BoxGeometry(PHOTO_W + 0.26, PHOTO_H + 0.26, 0.02), matMaterial);
-        mount.position.set(x, y, WALL_Z + 0.055);
+        mount.position.set(0, -drop, 0.055);
         mount.receiveShadow = true;
         const frame = new THREE.Mesh(frameGeometry(PHOTO_W + 0.26, PHOTO_H + 0.26, 0.075, 0.07), woods[i % 2]);
-        frame.position.set(x, y, WALL_Z + 0.02);
+        frame.position.set(0, -drop, 0.02);
         frame.castShadow = true;
         frame.receiveShadow = true;
+
+        // the nail and a V of picture wire
+        const nail = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 8), nailMaterial);
+        nail.position.z = 0.03;
+        hang.add(photo, mount, frame, nail);
+        for (const side of [-1, 1]) {
+            const a = new THREE.Vector3(0, 0, 0.03), b = new THREE.Vector3(side * 0.34, -(drop - frameTop), 0.05);
+            const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, a.distanceTo(b), 5), stringMaterial);
+            wire.position.copy(a).add(b).multiplyScalar(0.5);
+            wire.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+            wire.castShadow = true;
+            hang.add(wire);
+        }
 
         // a little museum label underneath
         const label = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.21), new THREE.MeshStandardMaterial({ map: labelTexture(i, labelFont), roughness: 0.9 }));
         label.position.set(x, y - PHOTO_H / 2 - 0.4, WALL_Z + 0.012);
 
-        group.add(photo, mount, frame, label);
-        frames.push({ mesh: photo, material, photo: i % textures.length, mode: i });
+        group.add(hang, label);
+        frames.push({ mesh: photo, material, photo: i % textures.length, mode: i, hang, swing: { angle: 0 }, tilt: 0 });
     });
 
     // cycle the photos: one frame at a time, always to a photo not on show
@@ -131,10 +157,21 @@ export function buildWall(textures: THREE.Texture[], labelFont: string): Wall {
                 const m = frame.material.uniforms.uMouse.value as THREE.Vector2;
                 m.lerp(uv, 0.35);
             }
+            for (const f of frames) f.tilt = f === frame && uv ? (0.5 - uv.x) * 0.07 : 0;
+        },
+        nudge() {
+            frames.forEach((f, i) => {
+                const kick = (i % 2 ? -1 : 1) * (0.12 + Math.random() * 0.08);
+                gsap.fromTo(f.swing, { angle: kick }, { angle: 0, duration: 2.6, delay: i * 0.09, ease: 'elastic.out(1, 0.28)', overwrite: true });
+            });
         },
         update(t, active) {
             const dt = t - time.value;
             time.value = t;
+            for (const f of frames) {
+                const target = f.swing.angle + f.tilt;
+                f.hang.rotation.z += (target - f.hang.rotation.z) * Math.min(1, dt * 14);
+            }
             if (!active) return;
             clock += dt;
             if (clock > 3.2) {

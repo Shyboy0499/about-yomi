@@ -7,12 +7,14 @@ import './style.css';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { SplitText } from 'gsap/SplitText';
 import noiseGlsl from './shaders/noise.glsl?raw';
 import YomiWorker from './world/cat/yomi.worker?worker';
 import type { BuildResult } from './world/cat/yomi.worker';
 import { pickQuality } from './core/quality';
 import { createStage, type AOMode } from './core/stage';
-import { buildRoom, WALL_Z } from './world/room';
+import { buildRoom, onRug, WALL_Z } from './world/room';
+import { buildPawTrail } from './world/paws';
 import { buildWall, type PhotoFrame } from './world/frames';
 import { buildTV } from './world/tv';
 import { Yomi } from './world/cat/yomi';
@@ -20,7 +22,7 @@ import { photos, TV_SEGMENT, MUSIC } from './content';
 import { createMusic } from './audio/music';
 import { buildAlbum } from './ui/album';
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(ScrollTrigger, SplitText);
 (THREE.ShaderChunk as unknown as Record<string, string>).yomi_noise = noiseGlsl;
 
 const BASE = import.meta.env.BASE_URL;
@@ -103,6 +105,7 @@ async function boot() {
     const quality = pickQuality();
     const canvas = $<HTMLCanvasElement>('#gl');
     const stage = createStage(canvas, quality);
+    stage.renderer.localClippingEnabled = true; // the scanner's wireframe is clipped to its band
     const { scene, camera } = stage;
 
     // 1. build Yomi in a worker while textures and fonts load
@@ -151,6 +154,16 @@ async function boot() {
     yomi.matchLights(room.sun, room.hemi, 1.15);
     fillStats(data, quality.shells);
 
+    // paw prints that lead from one chapter's subject to the next
+    const trail = buildPawTrail([
+        [[0.35, 0.8], [-0.4, 1.4], [-1.35, 1.25], [-1.95, 0.55]],          // hero → model: round to Yomi's side
+        [],                                                                // model → colour: a close-up, no floor
+        [[0.55, -0.55], [0.65, -1.6], [0.15, -2.7], [-0.25, -3.75]],       // colour → wall
+        [[1.1, -3.7], [2.3, -2.6], [3.0, -1.2], [3.25, -0.1]],             // wall → TV
+        [[3.1, 1.75], [2.2, 2.15], [1.2, 1.7], [0.55, 0.85]],              // TV → back to Yomi for the evening
+    ], (x, z) => (onRug(x, z) ? room.rugTop + 0.004 : 0.004));
+    scene.add(trail.group);
+
     loader.set(0.85, 'Compiling shaders…');
     stage.resize();
     camera.position.set(4, 3, 8);
@@ -177,6 +190,27 @@ async function boot() {
         onUpdate: (s) => { wallPan = s.progress; },
         onRefresh: (s) => { wallPan = s.progress; },
     });
+    // how far through each chapter you have read: 0 when its top reaches the middle of the screen
+    const reading = new Array(chapters.length).fill(0);
+    chapters.forEach((el, i) => {
+        ScrollTrigger.create({
+            trigger: el, start: 'top center', end: 'bottom center',
+            onUpdate: (s) => { reading[i] = s.progress; },
+            onRefresh: (s) => { reading[i] = s.progress; },
+        });
+    });
+
+    // chapter headings write themselves in, word by word
+    if (!reduceMotion) {
+        for (const h of $$('.chapter h2, #album h2')) {
+            const split = SplitText.create(h, { type: 'words', mask: 'words', wordsClass: 'w' });
+            gsap.from(split.words, {
+                yPercent: 110, rotate: 4, duration: 0.9, stagger: 0.06, ease: 'power3.out',
+                scrollTrigger: { trigger: h, start: 'top 86%', toggleActions: 'play none none reverse' },
+            });
+        }
+    }
+
     let covered = false;
     ScrollTrigger.create({ trigger: '#album', start: 'top top', end: 'max', onToggle: (s) => { covered = s.isActive; } });
 
@@ -188,7 +222,10 @@ async function boot() {
 
     const stops = buildStops();
     let forced = params.has('stop') ? Number(params.get('stop')) : null;
-    if (forced !== null) (window as unknown as { yomiStop: (n: number) => void }).yomiStop = (n) => { forced = n; };
+    if (forced !== null) {
+        Object.assign(window, { yomiStop: (n: number) => { forced = n; }, yomi }); // debug hooks for screenshots
+        gsap.ticker.lagSmoothing(0); // keep animations in real time even in a slow software renderer
+    }
     let T = forced ?? 0;
     const intro = { k: reduceMotion || params.has('nointro') ? 0 : 1 };
 
@@ -240,9 +277,12 @@ async function boot() {
         pets++;
         petCount.textContent = String(pets);
         yomi.pet(side > 0 ? 1 : -1);
+        const blep = pets % 3 === 0;
+        if (blep) yomi.blep();
+        if (pets % 5 === 0) yomi.wave();
         const el = document.createElement('span');
         el.className = 'purr';
-        el.textContent = pets === 1 ? 'oh! hello' : words[(pets * 5) % words.length];
+        el.textContent = pets === 1 ? 'oh! hello' : blep ? 'blep' : words[(pets * 5) % words.length];
         el.style.left = `${x}px`;
         el.style.top = `${y}px`;
         purrs.append(el);
@@ -252,7 +292,7 @@ async function boot() {
 
     const nowShowing = $('#now-showing');
     tv.onChannel = (n) => { nowShowing.textContent = photos[n].title; };
-    const nextChannel = () => tv.next();
+    const nextChannel = () => { tv.next(); gsap.delayedCall(0.5, () => yomi.tilt()); };
 
     // 5. controls in the cards
     const fur = $<HTMLInputElement>('#fur');
@@ -292,6 +332,7 @@ async function boot() {
         gsap.from('.hero .eyebrow, .hero .lead, .hero .stack, .top', { y: 20, autoAlpha: 0, duration: 1, stagger: 0.08, ease: 'power2.out', delay: 0.7 });
         gsap.to(intro, { k: 0, duration: 2.8, ease: 'power3.inOut' });
         yomi.growFur(3.2);
+        gsap.delayedCall(2.6, () => yomi.wave());
     } else {
         yomi.uniforms.uGrow.value = 1;
     }
@@ -304,6 +345,12 @@ async function boot() {
     let elapsed = 0;
     let lastPick = 0;
     const wallIndex = ids.indexOf('wall'), tvIndex = ids.indexOf('tv');
+    const modelIndex = ids.indexOf('model'), colourIndex = ids.indexOf('colour'), lightIndex = ids.indexOf('light');
+    const ss = THREE.MathUtils.smoothstep;
+    const tvScreen = new THREE.Vector3(), headScreen = new THREE.Vector3();
+    let lastActive = 0;
+    let evening = -1;
+    let nextZ = 0;
 
     const frame = () => {
         requestAnimationFrame(frame);
@@ -362,7 +409,7 @@ async function boot() {
         // pointer: gaze always, hover checks at ~30 Hz
         if (pointerInside) {
             raycaster.setFromCamera(pointer, camera);
-            yomi.root.localToWorld(headWorld.set(0, 1.0, 0.5));
+            yomi.root.localToWorld(headWorld.set(0, 1.05, 0.35));
             gazePlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(gazePoint).negate(), headWorld);
             if (raycaster.ray.intersectPlane(gazePlane, gazePoint)) yomi.lookAt(gazePoint);
             if (pointerDirty && elapsed - lastPick > 1 / 30) {
@@ -376,12 +423,52 @@ async function boot() {
             yomi.lookAt(null);
         }
 
+        // --- what each chapter does as you scroll through it ---------------
+        if (active !== lastActive) {
+            if (active === 0) yomi.wave();                       // hello again
+            if (active === wallIndex) wall.nudge();              // the frames swing as you arrive
+            lastActive = active;
+        }
+        // 01: a scanner band passes up through Yomi while you read
+        const scan = THREE.MathUtils.clamp((reading[modelIndex] - 0.2) / 0.6, 0, 1);
+        yomi.setScan(Math.abs(T - modelIndex) < 0.45 && scan > 0 && scan < 1 ? -0.1 + scan * 1.85 : null);
+        // 02: arrive in thermal view, then the real colours develop as you read on
+        yomi.setThermal(ss(T, colourIndex - 0.7, colourIndex - 0.15) * (1 - ss(reading[colourIndex], 0.32, 0.62)));
+        // 03 and 04: Yomi watches the wall, then the telly
+        if (Math.abs(T - wallIndex) < 0.6) yomi.focus(wall.centre);
+        else if (Math.abs(T - tvIndex) < 0.6) yomi.focus(tv.screen.getWorldPosition(tvScreen));
+        else yomi.focus(camera.position); // otherwise: big eyes, straight at you
+        // 05: the afternoon turns to evening, the lamp comes on, Yomi gets sleepy
+        const dusk = ss(T, lightIndex - 0.7, lightIndex) * THREE.MathUtils.lerp(0.35, 1, ss(reading[lightIndex], 0.24, 0.7));
+        if (Math.abs(dusk - evening) > 0.003) {
+            evening = dusk;
+            room.setEvening(dusk);
+            yomi.matchLights(room.sun, room.hemi, 1.15, room.lamp);
+        }
+        yomi.setSleepy(dusk);
+        if (dusk > 0.6 && elapsed > nextZ && !reduceMotion) spawnZ();
+        trail.update(T);
+
         yomi.update(dt, elapsed);
         room.update(elapsed);
         wall.update(elapsed, Math.abs(T - wallIndex) < 1.6);
         tv.update(elapsed);
         stage.render();
     };
+    // a sleepy "z" drifting up from Yomi's head
+    function spawnZ() {
+        nextZ = elapsed + 1.5;
+        yomi.root.localToWorld(headScreen.set(0.1, 1.45, 0.2)).project(camera);
+        const z = document.createElement('span');
+        z.className = 'zzz';
+        z.textContent = 'z';
+        z.style.left = `${(headScreen.x * 0.5 + 0.5) * window.innerWidth}px`;
+        z.style.top = `${(-headScreen.y * 0.5 + 0.5) * window.innerHeight}px`;
+        purrs.append(z);
+        gsap.fromTo(z, { autoAlpha: 0, y: 0, x: 0, scale: 0.6 }, { autoAlpha: 1, y: -40, x: 14, scale: 1, duration: 1, ease: 'sine.out' });
+        gsap.to(z, { autoAlpha: 0, y: -90, x: 30, delay: 1, duration: 1.2, ease: 'sine.in', onComplete: () => z.parentNode?.removeChild(z) });
+    }
+
     window.addEventListener('resize', () => stage.resize());
     frame();
 }
@@ -390,11 +477,11 @@ interface Stop { pos: THREE.Vector3; target: THREE.Vector3; fov: number; shift: 
 
 function buildStops() {
     const desk: Record<string, { pos: [number, number, number]; target: [number, number, number]; shift: [number, number]; mobile?: number; phone?: [number, number, number] }> = {
-        hero: { pos: [3.3, 2.15, 5.7], target: [0.25, 0.75, 0.15], shift: [0.17, 0.02] },
-        model: { pos: [-4.5, 2.4, 3.1], target: [0.05, 0.55, -0.3], shift: [-0.17, 0], phone: [-3.6, 2.6, 4.2] },
-        colour: { pos: [1.3, 1.45, 2.95], target: [0.16, 0.98, 0.45], shift: [0.18, 0] },
+        hero: { pos: [3.1, 2.0, 5.4], target: [0.15, 0.82, 0.1], shift: [0.17, 0.02] },
+        model: { pos: [-2.7, 1.75, 3.5], target: [0, 0.8, 0], shift: [-0.17, 0], phone: [-2.2, 2.0, 4.0] },
+        colour: { pos: [1.05, 1.32, 2.75], target: [0.1, 1.02, 0.25], shift: [0.18, 0] },
         wall: { pos: [0, 3.0, 3.0], target: [0, 3.0, WALL_Z], shift: [0, 0.06], mobile: 0.25 },
-        tv: { pos: [0.75, 1.75, 4.3], target: [3.6, 1.0, 0.9], shift: [0.17, 0] },
+        tv: { pos: [-3.0, 2.4, 7.0], target: [1.1, 0.9, 0.45], shift: [0.12, 0] },
         light: { pos: [-5.4, 4.7, 7.4], target: [0.5, 0.45, -0.6], shift: [-0.16, 0] },
     };
     const order = ['hero', 'model', 'colour', 'wall', 'tv', 'light'];
