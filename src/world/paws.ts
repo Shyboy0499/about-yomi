@@ -105,7 +105,7 @@ export function buildPawTrail(paths: [number, number][][], heightAt: (x: number,
 }
 
 /** a paw print: one big pad and four toes, drawn once into a canvas */
-function pawTexture() {
+export function pawTexture() {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d')!;

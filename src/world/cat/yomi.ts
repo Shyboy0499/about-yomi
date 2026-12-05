@@ -64,6 +64,7 @@ export class Yomi {
     private readonly arm = new THREE.Group();
     private readonly balls: THREE.Mesh[] = [];
     private readonly lids: THREE.Mesh[] = [];
+    private readonly sleepLine = new THREE.MeshBasicMaterial({ color: '#2b1e18', transparent: true, opacity: 0, depthWrite: false });
     private readonly wires: THREE.LineSegments[] = [];
     private readonly scanPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 10), new THREE.Plane(new THREE.Vector3(0, -1, 0), 10)];
     private readonly wireMaterial = new THREE.LineBasicMaterial({ color: '#a8e6ff', transparent: true, opacity: 0, depthWrite: false, clippingPlanes: this.scanPlanes });
@@ -151,7 +152,15 @@ export class Yomi {
     private buildEyes(neck: THREE.Vector3) {
         const r = LANDMARKS.eyeRadius;
         const eyeMat = new THREE.ShaderMaterial({ vertexShader: eyeVert, fragmentShader: eyeFrag, uniforms: this.eyeUniforms });
-        const lidMat = new THREE.MeshStandardMaterial({ color: '#8a6b55', roughness: 0.9 });
+        const lidMat = new THREE.MeshStandardMaterial({ color: '#c4a98c', roughness: 0.95 });
+        // closed eyes are drawn the cartoon way: a soft "‿" across each lid
+        const arc: THREE.Vector3[] = [];
+        for (let i = 0; i <= 12; i++) {
+            const t = i / 6 - 1;
+            const x = t * r * 0.74, y = -r * 0.1 - (1 - t * t) * r * 0.2;
+            arc.push(new THREE.Vector3(x, y, Math.sqrt(Math.max(0, (r * 1.075) ** 2 - x * x - y * y))));
+        }
+        const arcGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc), 24, 0.0055, 6);
         const ballGeo = new THREE.SphereGeometry(r, 48, 32);
         const lidGeo = new THREE.SphereGeometry(r * 1.05, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2);
         LANDMARKS.eyes.forEach((e, i) => {
@@ -163,7 +172,9 @@ export class Yomi {
             const lid = new THREE.Mesh(lidGeo, lidMat);
             lid.rotation.x = LID_OPEN;
             lid.userData.noAO = true;
-            socket.add(ball, lid);
+            const line = new THREE.Mesh(arcGeo, this.sleepLine);
+            line.userData.noAO = true;
+            socket.add(ball, lid, line);
             this.head.add(socket);
             this.balls.push(ball);
             this.lids.push(lid);
@@ -242,15 +253,54 @@ export class Yomi {
     }
 
     /** Light the fur the same way the room is lit. */
-    matchLights(sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, ambientBoost = 1, lamp?: THREE.PointLight) {
-        if (lamp) {
-            lamp.getWorldPosition(this.uniforms.uLampPos.value);
-            this.uniforms.uLampColor.value.copy(lamp.color).multiplyScalar(Math.max(0, lamp.intensity - 6) * 0.12);
-        }
+    matchLights(sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, ambientBoost = 1) {
         this.uniforms.uLightDir.value.copy(sun.position).sub(sun.target.position).normalize();
         this.uniforms.uLightColor.value.copy(sun.color).multiplyScalar(sun.intensity * 0.42);
         this.uniforms.uSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * ambientBoost);
         this.uniforms.uGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * ambientBoost);
+    }
+
+    /** One warm point light for the fur: the floor lamp, or the porch lantern once Yomi is home. */
+    setLamp(position: THREE.Vector3, color: THREE.Color) {
+        this.uniforms.uLampPos.value.copy(position);
+        this.uniforms.uLampColor.value.copy(color);
+    }
+
+    /**
+     * Hop from spot to spot (world positions on the floor), turning to face
+     * `yaw` by each landing: crouch, leap, stretch in the air, squash on landing.
+     */
+    hop(steps: { to: THREE.Vector3; yaw: number }[], onLand?: (step: number) => void) {
+        const r = this.root;
+        const tl = gsap.timeline();
+        const from = new THREE.Vector3();
+        steps.forEach((s, i) => {
+            const jump = { t: 0 };
+            let yaw0 = 0, yaw1 = 0, height = 0;
+            const dist = i === 0 ? r.position.distanceTo(s.to) : steps[i - 1].to.distanceTo(s.to);
+            const air = 0.34 + dist * 0.06;
+            tl.to(r.scale, { x: 1.07, y: 0.86, z: 1.07, duration: 0.15, ease: 'power2.out' }, i === 0 ? 0 : '-=0.28')
+              .to(jump, {
+                  t: 1, duration: air, ease: 'none',
+                  onStart: () => {
+                      from.copy(r.position);
+                      yaw0 = r.rotation.y;
+                      yaw1 = yaw0 + (((s.yaw - yaw0 + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+                      height = 0.22 + Math.abs(s.to.y - from.y) + dist * 0.16;
+                  },
+                  onUpdate: () => {
+                      const t = jump.t;
+                      r.position.lerpVectors(from, s.to, t);
+                      r.position.y += 4 * height * t * (1 - t);
+                      r.rotation.y = yaw0 + (yaw1 - yaw0) * (t * t * (3 - 2 * t));
+                  },
+              })
+              .to(r.scale, { x: 0.93, y: 1.12, z: 0.93, duration: 0.13, ease: 'power2.out' }, '<')
+              .to(r.scale, { x: 1, y: 1, z: 1, duration: air - 0.18, ease: 'sine.inOut' }, '<0.13')
+              .to(r.scale, { x: 1.1, y: 0.84, z: 1.1, duration: 0.07, ease: 'power2.in', onStart: () => onLand?.(i) })
+              .to(r.scale, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'elastic.out(1, 0.45)' });
+        });
+        return tl;
     }
 
     /** Where the pointer is (world space). It wins over everything for a few seconds. */
@@ -294,7 +344,7 @@ export class Yomi {
         this.scanTarget = y;
     }
 
-    /** 0 = wide awake … 1 = can barely keep those eyes open. */
+    /** 0 = wide awake … 1 = can barely keep those eyes open … 1.6 = fast asleep. */
     setSleepy(v: number) {
         this.sleepy = v;
     }
@@ -374,7 +424,7 @@ export class Yomi {
         const headYaw = this.yaw * 0.75, headPitch = this.pitch * 0.6;
         const p = this.pose;
         const shiver = this.shiver * Math.sin(time * 47) * 0.012;
-        const droop = this.sleepy * 0.22;
+        const droop = Math.min(this.sleepy, 1.4) * 0.22;
         this.head.rotation.set(-headPitch + droop - p.nod, headYaw, p.roll + shiver);
         for (const ball of this.balls) {
             ball.rotation.y = THREE.MathUtils.clamp(this.yaw - headYaw, -0.3, 0.3);
@@ -390,10 +440,12 @@ export class Yomi {
             if (double && this.sleepy < 0.5) tl.to(this.blink, { v: 1, duration: 0.07 }).to(this.blink, { v: 0, duration: 0.12 });
             this.nextBlink = time + 2.6 + Math.random() * 4;
         }
-        const lidBase = this.sleepy * 0.62;
+        const lidBase = Math.min(1, this.sleepy * 0.62);
         const lid = Math.max(lidBase, this.blink.v);
         const lidAngle = THREE.MathUtils.lerp(LID_OPEN, LID_SHUT, lid);
         for (const l of this.lids) l.rotation.x = lidAngle;
+        this.sleepLine.opacity = THREE.MathUtils.smoothstep(lid, 0.86, 0.98);
+        this.sleepLine.visible = this.sleepLine.opacity > 0.01;
 
         // the waving paw: up and forward, then side to side
         this.arm.rotation.x = -2.45 * p.lift;
@@ -424,7 +476,7 @@ export class Yomi {
         // breathing (slower when sleepy) and a lazy tail
         const breath = Math.sin(time * (1.55 - this.sleepy * 0.6));
         this.body.scale.set(1 + breath * 0.006, 1 + breath * 0.012, 1);
-        this.head.position.y = LANDMARKS.neck[1] + breath * 0.007 - this.sleepy * 0.02;
+        this.head.position.y = LANDMARKS.neck[1] + breath * 0.007 - Math.min(this.sleepy, 1.4) * 0.02;
         this.tail.rotation.y = Math.sin(time * 0.8) * 0.03 + Math.sin(time * 2.1) * 0.012;
     }
 }

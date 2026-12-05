@@ -14,8 +14,8 @@ export interface Room {
     hemi: THREE.HemisphereLight;
     lamp: THREE.PointLight;
     rugTop: number;
-    /** 0 = bright afternoon … 1 = dusk with the lamp on */
-    setEvening(v: number): void;
+    /** 0 = bright afternoon … 1 = dusk with the lamp on; then `night` 0 … 1 goes on into the night */
+    setEvening(v: number, night?: number): void;
     update(time: number): void;
 }
 
@@ -67,10 +67,10 @@ export function buildRoom(quality: { shadowSize: number }): Room {
     sun.target.position.set(0, 0, -0.5);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(quality.shadowSize);
-    sun.shadow.camera.left = -6;
-    sun.shadow.camera.right = 6;
-    sun.shadow.camera.top = 6;
-    sun.shadow.camera.bottom = -6;
+    sun.shadow.camera.left = -7.5;
+    sun.shadow.camera.right = 7.5;
+    sun.shadow.camera.top = 7.5;
+    sun.shadow.camera.bottom = -7.5;
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 25;
     sun.shadow.bias = -0.0004;
@@ -81,17 +81,18 @@ export function buildRoom(quality: { shadowSize: number }): Room {
     // dusk: the window light warms and fades, the lamp takes over
     const day = { sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), ground: hemi.groundColor.clone(), hemiI: hemi.intensity };
     const dusk = { sun: new THREE.Color('#ffa772'), sunI: 1.1, sky: new THREE.Color('#d8cdd8'), ground: new THREE.Color('#77665c'), hemiI: 0.86 };
+    const dark = { sun: new THREE.Color('#8fa2d4'), sunI: 0.55, sky: new THREE.Color('#77749a'), ground: new THREE.Color('#3d342e'), hemiI: 0.5 };
     const shadeMat = lamp.shade.material as THREE.MeshStandardMaterial;
     const lerp = THREE.MathUtils.lerp;
 
     return {
         group, sun, hemi, lamp: lamp.bulb, rugTop: rug.top,
-        setEvening(v) {
-            sun.color.copy(day.sun).lerp(dusk.sun, v);
-            sun.intensity = lerp(day.sunI, dusk.sunI, v);
-            hemi.color.copy(day.sky).lerp(dusk.sky, v);
-            hemi.groundColor.copy(day.ground).lerp(dusk.ground, v);
-            hemi.intensity = lerp(day.hemiI, dusk.hemiI, v);
+        setEvening(v, n = 0) {
+            sun.color.copy(day.sun).lerp(dusk.sun, v).lerp(dark.sun, n);
+            sun.intensity = lerp(lerp(day.sunI, dusk.sunI, v), dark.sunI, n);
+            hemi.color.copy(day.sky).lerp(dusk.sky, v).lerp(dark.sky, n);
+            hemi.groundColor.copy(day.ground).lerp(dusk.ground, v).lerp(dark.ground, n);
+            hemi.intensity = lerp(lerp(day.hemiI, dusk.hemiI, v), dark.hemiI, n);
             lamp.bulb.intensity = lerp(6, 16, v);
             shadeMat.emissiveIntensity = lerp(0.55, 1.7, v);
         },

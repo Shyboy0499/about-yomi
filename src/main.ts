@@ -15,6 +15,7 @@ import { pickQuality } from './core/quality';
 import { createStage, type AOMode } from './core/stage';
 import { buildRoom, onRug, WALL_Z } from './world/room';
 import { buildPawTrail } from './world/paws';
+import { buildShelter, placeShelter } from './world/shelter';
 import { buildWall, type PhotoFrame } from './world/frames';
 import { buildTV } from './world/tv';
 import { Yomi } from './world/cat/yomi';
@@ -152,7 +153,12 @@ async function boot() {
     yomi.root.rotation.y = 0.35;
     scene.add(yomi.root);
     yomi.matchLights(room.sun, room.hemi, 1.15);
-    fillStats(data, quality.shells);
+
+    // Yomi's house, in the corner by the curtain
+    const shelter = buildShelter();
+    placeShelter(shelter, -5.0, -1.6, 0.93);
+    scene.add(shelter.group);
+    fillStats(data, quality.shells, shelter.stats);
 
     // paw prints that lead from one chapter's subject to the next
     const trail = buildPawTrail([
@@ -239,9 +245,9 @@ async function boot() {
     const gazePlane = new THREE.Plane();
     const gazePoint = new THREE.Vector3();
     const frameMeshes = wall.frames.map((f) => f.mesh);
-    const pickables: THREE.Object3D[] = [...yomi.hitTargets, ...frameMeshes, ...tv.hitTargets];
+    const pickables: THREE.Object3D[] = [...yomi.hitTargets, ...frameMeshes, ...tv.hitTargets, ...shelter.hitTargets];
 
-    type Hit = { kind: 'cat' | 'frame' | 'tv'; frame?: PhotoFrame; uv?: THREE.Vector2; point: THREE.Vector3 } | null;
+    type Hit = { kind: 'cat' | 'frame' | 'tv' | 'house' | 'toy'; frame?: PhotoFrame; uv?: THREE.Vector2; point: THREE.Vector3 } | null;
     const pick = (ndc: THREE.Vector2): Hit => {
         raycaster.setFromCamera(ndc, camera);
         const hits = raycaster.intersectObjects(pickables, false);
@@ -250,6 +256,8 @@ async function boot() {
         if (yomi.hitTargets.includes(h.object as THREE.Mesh)) return { kind: 'cat', point: h.point };
         const fi = frameMeshes.indexOf(h.object as THREE.Mesh);
         if (fi >= 0) return { kind: 'frame', frame: wall.frames[fi], uv: h.uv, point: h.point };
+        if (h.object === shelter.toy) return { kind: 'toy', point: h.point };
+        if (shelter.hitTargets.includes(h.object)) return { kind: 'house', point: h.point };
         return { kind: 'tv', point: h.point };
     };
     const toNdc = (e: PointerEvent | MouseEvent, out: THREE.Vector2) => out.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
@@ -266,6 +274,10 @@ async function boot() {
             lightbox.open(hit.frame.photo, null);
         } else if (hit.kind === 'tv') {
             nextChannel();
+        } else if (hit.kind === 'toy') {
+            batToy(ndc.x < 0 ? 1 : -1);
+        } else if (hit.kind === 'house') {
+            toggleLights();
         }
     });
 
@@ -277,18 +289,33 @@ async function boot() {
         pets++;
         petCount.textContent = String(pets);
         yomi.pet(side > 0 ? 1 : -1);
+        wakeUntil = Math.max(wakeUntil, elapsed + 2.5);
         const blep = pets % 3 === 0;
         if (blep) yomi.blep();
         if (pets % 5 === 0) yomi.wave();
+        bubble(pets === 1 ? 'oh! hello' : blep ? 'blep' : words[(pets * 5) % words.length], x, y);
+    }
+    function bubble(text: string, x: number, y: number) {
         const el = document.createElement('span');
         el.className = 'purr';
-        el.textContent = pets === 1 ? 'oh! hello' : blep ? 'blep' : words[(pets * 5) % words.length];
+        el.textContent = text;
         el.style.left = `${x}px`;
         el.style.top = `${y}px`;
         purrs.append(el);
         gsap.fromTo(el, { y: 0, autoAlpha: 0, scale: 0.8 }, { y: -90, autoAlpha: 1, scale: 1, duration: 0.6, ease: 'back.out(2)' });
         gsap.to(el, { autoAlpha: 0, y: -130, delay: 0.9, duration: 0.6, onComplete: () => el.remove() });
     }
+
+    // the house: fairy lights and the pom-pom
+    const lightsButton = $<HTMLButtonElement>('#lights');
+    const showLights = () => lightsButton.setAttribute('aria-pressed', String(shelter.lightsOn));
+    const toggleLights = () => { shelter.setLights(!shelter.lightsOn); showLights(); };
+    lightsButton.addEventListener('click', toggleLights);
+    const batToy = (side = Math.random() < 0.5 ? -1 : 1) => {
+        const push = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(side * 2.6);
+        shelter.bat(push.add(new THREE.Vector3(0, 0.5, 0)));
+    };
+    $('#bat').addEventListener('click', () => batToy());
 
     const nowShowing = $('#now-showing');
     tv.onChannel = (n) => { nowShowing.textContent = photos[n].title; };
@@ -349,12 +376,31 @@ async function boot() {
     const ss = THREE.MathUtils.smoothstep;
     const tvScreen = new THREE.Vector3(), headScreen = new THREE.Vector3();
     let lastActive = 0;
-    let evening = -1;
+    let evening = -1, darkness = -1, nightLights = false;
     let nextZ = 0;
+
+    // 06: the hops from the rug to the house and back
+    const homeIndex = ids.indexOf('home');
+    const rugSpot = new THREE.Vector3(0, room.rugTop, 0);
+    const floorAt = (x: number, z: number) => new THREE.Vector3(x, onRug(x, z) ? room.rugTop : 0, z);
+    const heading = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(b.x - a.x, b.z - a.z);
+    const spots = [rugSpot, floorAt(-1.15, -0.2), floorAt(-2.3, -0.35), shelter.mat, shelter.seat];
+    const route = (pts: THREE.Vector3[], finalYaw: number) => pts.slice(1).map((to, i) => ({ to, yaw: i === pts.length - 2 ? finalYaw : heading(pts[i], to) }));
+    const pathIn = route(spots, shelter.seatYaw);
+    const pathOut = route([...spots].reverse(), 0.35);
+    let yomiHome = false;
+    let firstFrame = true;
+    let hopping: gsap.core.Timeline | null = null;
+    let nap = 0, alert = 0, wakeUntil = -1, nextSwipe = 0;
+    const lampA = new THREE.Vector3(), lampB = new THREE.Vector3();
+    const lampColA = new THREE.Color(), lampColB = new THREE.Color();
+    const porchGlow = new THREE.Vector3(Math.sin(shelter.seatYaw), 0.3, Math.cos(shelter.seatYaw)).multiplyScalar(0.9);
+    const toyScreen = new THREE.Vector3(), lastPointer = new THREE.Vector2();
+    let hadPointer = false;
 
     const frame = () => {
         requestAnimationFrame(frame);
-        const dt = Math.min(clock.getDelta(), 1 / 20);
+        const dt = Math.min(clock.getDelta(), forced !== null ? 1 / 4 : 1 / 20); // screenshots run in a slow software renderer
         elapsed += dt;
         if (covered) return;
 
@@ -437,22 +483,95 @@ async function boot() {
         // 03 and 04: Yomi watches the wall, then the telly
         if (Math.abs(T - wallIndex) < 0.6) yomi.focus(wall.centre);
         else if (Math.abs(T - tvIndex) < 0.6) yomi.focus(tv.screen.getWorldPosition(tvScreen));
+        else if (yomiHome && alert > 0.3) yomi.focus(shelter.toyPosition); // that pom-pom
         else yomi.focus(camera.position); // otherwise: big eyes, straight at you
         // 05: the afternoon turns to evening, the lamp comes on, Yomi gets sleepy
+        // 06: then night falls, the fairy lights come on and Yomi hops home
         const dusk = ss(T, lightIndex - 0.7, lightIndex) * THREE.MathUtils.lerp(0.35, 1, ss(reading[lightIndex], 0.24, 0.7));
-        if (Math.abs(dusk - evening) > 0.003) {
+        const night = ss(T, homeIndex - 0.75, homeIndex - 0.1);
+        if (Math.abs(dusk - evening) > 0.003 || Math.abs(night - darkness) > 0.003) {
             evening = dusk;
-            room.setEvening(dusk);
-            yomi.matchLights(room.sun, room.hemi, 1.15, room.lamp);
+            darkness = night;
+            room.setEvening(dusk, night);
+            scene.environmentIntensity = THREE.MathUtils.lerp(0.38, 0.14, night);
+            shelter.setNight(night);
+            yomi.matchLights(room.sun, room.hemi, 1.15);
         }
-        yomi.setSleepy(dusk);
-        if (dusk > 0.6 && elapsed > nextZ && !reduceMotion) spawnZ();
+        if (night > 0.5 !== nightLights) {
+            nightLights = night > 0.5;
+            shelter.setLights(nightLights);
+            showLights();
+        }
+
+        const wantHome = T > homeIndex - 0.45;
+        if (wantHome !== yomiHome && !hopping) {
+            yomiHome = wantHome;
+            if (firstFrame || reduceMotion) {
+                yomi.root.position.copy(wantHome ? shelter.seat : rugSpot);
+                yomi.root.rotation.y = wantHome ? shelter.seatYaw : 0.35;
+            } else {
+                const path = wantHome ? pathIn : pathOut;
+                hopping = yomi.hop(path, (i) => {
+                    if (wantHome && i === path.length - 1) shelter.bat(new THREE.Vector3(0.5, 0.8, 0)); // the landing shakes the toy
+                });
+                hopping.eventCallback('onComplete', () => { hopping = null; });
+            }
+        }
+        firstFrame = false;
+
+        // the pom-pom: bat it with the pointer, and it wakes Yomi up
+        if (pointerInside && Math.abs(T - homeIndex) < 0.6) {
+            toyScreen.copy(shelter.toyPosition).project(camera);
+            const W = stage.size.width, H = stage.size.height;
+            const depth = camera.position.distanceTo(shelter.toyPosition);
+            const perPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth) / H;
+            const near = Math.hypot((pointer.x - toyScreen.x) * 0.5 * W, (pointer.y - toyScreen.y) * 0.5 * H) < 0.1 / perPx + 22;
+            const dx = (pointer.x - lastPointer.x) * 0.5 * W, dy = (pointer.y - lastPointer.y) * 0.5 * H;
+            if (hadPointer && near && Math.hypot(dx, dy) > 0.5) {
+                const push = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(dx)
+                    .addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), dy)
+                    .multiplyScalar((perPx / Math.max(dt, 1 / 120)) * 0.7);
+                if (push.length() > 5) push.setLength(5);
+                shelter.bat(push);
+            }
+            lastPointer.copy(pointer);
+            hadPointer = true;
+        } else {
+            hadPointer = false;
+        }
+        const settled = yomiHome && !hopping;
+        nap += ((settled ? 1 : 0) - nap) * (1 - Math.exp(-dt * (settled ? 0.7 : 4)));
+        if (hopping) wakeUntil = Math.max(wakeUntil, elapsed + 0.6);
+        if (settled && shelter.toySpeed > 0.5) {
+            if (alert < 0.2 && elapsed > wakeUntil) {
+                yomi.root.localToWorld(headScreen.set(0, 1.5, 0.3)).project(camera);
+                bubble('!?', (headScreen.x * 0.5 + 0.5) * window.innerWidth, (-headScreen.y * 0.5 + 0.5) * window.innerHeight);
+            }
+            wakeUntil = elapsed + 3.5;
+            if (shelter.toySpeed > 1.3 && alert > 0.6 && elapsed > nextSwipe) {
+                yomi.wave(); // a swipe at it
+                nextSwipe = elapsed + 2.4;
+            }
+        }
+        const awake = elapsed < wakeUntil;
+        alert += ((awake ? 1 : 0) - alert) * (1 - Math.exp(-dt * (awake ? 6 : 0.8)));
+        yomi.setSleepy(Math.max(dusk, nap * 1.62) * (1 - alert * 0.9));
+        if ((dusk > 0.6 || nap > 0.5) && alert < 0.3 && elapsed > nextZ && !reduceMotion) spawnZ();
+
+        // the fur's one warm light: the floor lamp, then the porch lantern once Yomi is home
+        const homeK = 1 - ss(yomi.root.position.distanceTo(shelter.seat), 0.4, 2.2);
+        room.lamp.getWorldPosition(lampA);
+        lampColA.copy(room.lamp.color).multiplyScalar(Math.max(0, room.lamp.intensity - 6) * 0.12);
+        shelter.lantern.getWorldPosition(lampB).add(porchGlow); // the lantern, and the fairy lights' spill in front of the door
+        lampColB.copy(shelter.lantern.color).multiplyScalar(shelter.lantern.intensity * 0.5);
+        yomi.setLamp(lampA.lerp(lampB, homeK), lampColA.lerp(lampColB, homeK));
         trail.update(T);
 
         yomi.update(dt, elapsed);
         room.update(elapsed);
         wall.update(elapsed, Math.abs(T - wallIndex) < 1.6);
         tv.update(elapsed);
+        shelter.update(dt, elapsed, camera, stage.size.height * quality.dpr);
         stage.render();
     };
     // a sleepy "z" drifting up from Yomi's head
@@ -483,8 +602,9 @@ function buildStops() {
         wall: { pos: [0, 3.0, 3.0], target: [0, 3.0, WALL_Z], shift: [0, 0.06], mobile: 0.25 },
         tv: { pos: [-3.0, 2.4, 7.0], target: [1.1, 0.9, 0.45], shift: [0.12, 0] },
         light: { pos: [-5.4, 4.7, 7.4], target: [0.5, 0.45, -0.6], shift: [-0.16, 0] },
+        home: { pos: [3.9, 3.03, 2.59], target: [-4.68, 1.65, -1.36], shift: [0.15, 0], mobile: 0.85, phone: [1.22, 2.75, 1.36] },
     };
-    const order = ['hero', 'model', 'colour', 'wall', 'tv', 'light'];
+    const order = ['hero', 'model', 'colour', 'wall', 'tv', 'light', 'home'];
     let cacheAspect = -1;
     let cache: Stop[] = [];
     return (aspect: number): Stop[] => {
@@ -506,13 +626,15 @@ function buildStops() {
     };
 }
 
-function fillStats(data: BuildResult, shells: number) {
+function fillStats(data: BuildResult, shells: number, house: { shingles: number; bulbs: number }) {
     const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
     const values: Record<string, string> = {
         parts: String(data.stats.parts),
         samples: fmt(data.stats.samples),
         triangles: fmt(data.stats.triangles),
         shells: String(shells),
+        shingles: String(house.shingles),
+        bulbs: String(house.bulbs),
         ms: data.stats.ms >= 1000 ? `${(data.stats.ms / 1000).toFixed(1)} s` : `${data.stats.ms} ms`,
     };
     for (const el of document.querySelectorAll<HTMLElement>('[data-stat]')) {

@@ -18,7 +18,7 @@
         <p class="loader-step" id="loader-step">Warming up…</p>
     </div>
 
-    <canvas id="gl" aria-label="Yomi in 3D, lying on the rug. Move your pointer and Yomi follows it; click to pet." role="img"></canvas>
+    <canvas id="gl" aria-label="Yomi in 3D, sitting on the rug. Move your pointer and Yomi follows it; click to pet." role="img"></canvas>
 
     <header class="top">
         <a class="brand" href="#top">Yomi</a>
@@ -28,7 +28,8 @@
             <a href="#wall" data-nav="3"><span>03</span> Shaders</a>
             <a href="#tv" data-nav="4"><span>04</span> Video</a>
             <a href="#light" data-nav="5"><span>05</span> SSAO</a>
-            <a href="#album" data-nav="6"><span>06</span> Photos</a>
+            <a href="#home" data-nav="6"><span>06</span> Shelter</a>
+            <a href="#album" data-nav="7"><span>07</span> Photos</a>
         </nav>
         <div class="top-right">
             <button class="sound" id="sound" type="button" aria-pressed="false" aria-label="Background music">
@@ -120,11 +121,23 @@
                 </div>
             </article>
         </section>
+
+        <section class="chapter" id="home" data-stop="home">
+            <article class="card left">
+                <p class="eyebrow"><span class="num">06</span> InstancedMesh · verlet</p>
+                <h2>A little house<br><em>for a little cat.</em></h2>
+                <p>When night falls, Yomi hops home. The house is code too: <b data-stat="shingles">400</b> scalloped shingles are copies of one shape, drawn by a single <code>InstancedMesh</code> in one draw call. The arched door and the heart window are cut out of extruded shapes, and <b data-stat="bulbs">26</b> fairy lights hang on sagging curves. The pom-pom swings on a string simulated with verlet integration. Bat it with your pointer and see who wakes up. Click the house to switch the lights.</p>
+                <div class="controls">
+                    <button class="toggle" id="lights" type="button" aria-pressed="false">Fairy lights</button>
+                    <button class="toggle" id="bat" type="button">Bat the pom-pom</button>
+                </div>
+            </article>
+        </section>
     </main>
 
     <section class="album" id="album" aria-labelledby="album-title">
         <div class="album-head">
-            <p class="eyebrow"><span class="num">06</span> The real one</p>
+            <p class="eyebrow"><span class="num">07</span> The real one</p>
             <h2 id="album-title">Ten photos, <em>no shaders.</em></h2>
             <p>Everything above is code. These are Yomi.</p>
         </div>
