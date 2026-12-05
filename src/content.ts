@@ -22,3 +22,10 @@ export const photos: Photo[] = [
 
 /** Seconds into public/video/yomi-tv.mp4 where each photo's segment starts. */
 export const TV_SEGMENT = 3;
+
+/**
+ * Background music. `null` plays the lo-fi loop generated in src/audio/music.ts.
+ * To use your own track, put it in public/audio/ and set this to, for example,
+ * 'audio/yomi.mp3'.
+ */
+export const MUSIC: string | null = null;

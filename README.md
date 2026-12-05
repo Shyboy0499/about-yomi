@@ -19,6 +19,7 @@ drives it. Each stop shows one technique.
 | 04 Video | **VideoTexture.** A retro TV plays a real `<video>` as a `THREE.VideoTexture` through a CRT shader (curvature, scanlines, shadow mask, static, on-screen display). Click it to change channel. | `src/world/tv.ts`, `src/shaders/crt.*.glsl` |
 | 05 SSAO | **Ambient occlusion.** `GTAOPass` runs inside an `EffectComposer`. You can switch it off or view the raw AO buffer. Fur shells are kept out of the AO pass. | `src/core/stage.ts` |
 | 06 Photos | The ten real photos, in a plain grid with a lightbox. | `src/ui/album.ts` |
+| Sound | **Generated music.** The sound button plays a lo-fi loop made live with the Web Audio API: FM electric-piano chords, bass, soft drums, a melody that never repeats exactly, tape wobble and vinyl crackle. No audio files. | `src/audio/music.ts` |
 
 The room copies the one in photo 01: green dotted rug with a scalloped edge,
 mustard cushion, black turned lamp, curtain and picture frames. Each piece is
@@ -40,7 +41,7 @@ npm run build     # type-check, then build into dist/
 npm run preview   # serve dist/ locally
 ```
 
-## Changing the photos or the TV video
+## Changing the photos, the TV video or the music
 
 - **Photos:** put the full-size images in `public/photos/` (about 1600px on
   the long side) and smaller copies in `public/photos/sm/` (about 720px). The
@@ -51,6 +52,11 @@ npm run preview   # serve dist/ locally
   The channel titles assume each photo gets `TV_SEGMENT` seconds of video, in
   the same order as `photos`. Change `TV_SEGMENT` in `src/content.ts` if your
   clip is cut differently.
+- **Music:** to play your own track instead of the generated one, put it in
+  `public/audio/` and set `MUSIC` in `src/content.ts` (for example
+  `'audio/yomi.mp3'`). Only use music you have the rights to. Browsers
+  only allow sound after a click, so music always starts from the sound
+  button; visitors who left it on get it back on their next click.
 
 ## Deploy
 

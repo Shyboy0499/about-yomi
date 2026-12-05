@@ -71,6 +71,29 @@ code { font: 500 0.86em var(--mono); background: rgba(31, 25, 21, 0.07); padding
 .chapters-nav a.active { background: var(--ink); color: var(--paper); }
 .pets { font: 500 0.78rem var(--mono); color: var(--muted); margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(247, 242, 234, 0.7); border: 1px solid var(--line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .pets span { color: var(--ink); }
+.top-right { display: flex; align-items: center; gap: 8px; }
+.sound {
+    appearance: none; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 9px;
+    font: 500 0.78rem var(--mono); color: var(--muted);
+    padding: 8px 14px; border-radius: 999px;
+    background: rgba(247, 242, 234, 0.7); border: 1px solid var(--line);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    transition: color 0.3s, background 0.3s;
+}
+.sound:hover, .sound[aria-pressed='true'] { color: var(--ink); }
+.sound[aria-pressed='true'] { background: rgba(247, 242, 234, 0.92); }
+.sound:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.bars i { display: block; width: 2px; height: 5px; border-radius: 1px; background: currentColor; transition: height 0.4s var(--ease); }
+.bars i:nth-child(2) { height: 9px; }
+.bars i:nth-child(3) { height: 6px; }
+.bars i:nth-child(4) { height: 11px; }
+.sound[aria-pressed='true'] .bars i { animation: eq 1.1s ease-in-out infinite; }
+.sound[aria-pressed='true'] .bars i:nth-child(2) { animation-delay: -0.45s; }
+.sound[aria-pressed='true'] .bars i:nth-child(3) { animation-delay: -0.8s; }
+.sound[aria-pressed='true'] .bars i:nth-child(4) { animation-delay: -0.2s; }
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 12px; } }
 
 /* --- story ---------------------------------------------------------------- */
 .story { position: relative; z-index: 10; pointer-events: none; }
@@ -200,4 +223,10 @@ input[type='range']:focus-visible { outline: 2px solid var(--blue); outline-offs
 @media (prefers-reduced-motion: reduce) {
     .scroll-cue span::after { animation: none; }
     .grid img, .toggle, .segmented button { transition: none; }
+    .sound[aria-pressed='true'] .bars i { animation: none; height: 8px; }
+    .sound[aria-pressed='true'] .bars i:nth-child(odd) { height: 11px; }
+}
+@media (max-width: 400px) {
+    .sound-label { display: none; }
+    .top-right { gap: 6px; }
 }

@@ -16,7 +16,8 @@ import { buildRoom, WALL_Z } from './world/room';
 import { buildWall, type PhotoFrame } from './world/frames';
 import { buildTV } from './world/tv';
 import { Yomi } from './world/cat/yomi';
-import { photos, TV_SEGMENT } from './content';
+import { photos, TV_SEGMENT, MUSIC } from './content';
+import { createMusic } from './audio/music';
 import { buildAlbum } from './ui/album';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -41,6 +42,41 @@ const loader = {
         gsap.to(el, { autoAlpha: 0, duration: reduceMotion ? 0.01 : 0.8, ease: 'power2.inOut', onComplete: () => el.remove() });
     },
 };
+
+// background music: off until asked for, since browsers only allow sound after a click
+const music = createMusic(MUSIC ? `${BASE}${MUSIC}` : null);
+const soundButton = $<HTMLButtonElement>('#sound');
+const SOUND_KEY = 'yomi-sound';
+const showSound = (on: boolean) => {
+    soundButton.setAttribute('aria-pressed', String(on));
+    soundButton.querySelector('.sound-label')!.textContent = on ? 'Sound on' : 'Sound off';
+};
+const rememberSound = (on: boolean) => {
+    try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ }
+};
+// visitors who left the music on last time get it back on their first click or key press
+const resumeSound = (e: Event) => {
+    if (e instanceof KeyboardEvent && e.key === 'Escape') return;
+    if (e.target instanceof Element && e.target.closest('#sound')) return; // the button handles itself
+    disarmResume();
+    if (!music.playing) music.start().then(() => showSound(music.playing));
+};
+const disarmResume = () => {
+    removeEventListener('click', resumeSound, true);
+    removeEventListener('keydown', resumeSound, true);
+};
+try {
+    if (localStorage.getItem(SOUND_KEY) === 'on') {
+        addEventListener('click', resumeSound, true);
+        addEventListener('keydown', resumeSound, true);
+    }
+} catch { /* storage blocked */ }
+soundButton.addEventListener('click', async () => {
+    disarmResume();
+    const on = await music.toggle();
+    showSound(on);
+    rememberSound(on);
+});
 
 function hasWebGL2() {
     try {
