@@ -432,11 +432,10 @@ export function buildShelter(): Shelter {
             shelter.toySpeed = speed;
             group.localToWorld(toyWorld.copy(toy.position));
 
-            // the fairy lights twinkle a little
+            // the fairy lights glow steadily
             const g = haloGlow.array as Float32Array;
             for (let i = 0; i < BULBS; i++) {
-                const tw = 0.82 + 0.18 * Math.sin(time * (1.3 + (i % 5) * 0.37) + i * 2.1);
-                const on = glow[i] * tw;
+                const on = glow[i];
                 c.copy(off).multiplyScalar(0.55).lerp(bulbColours[i % 4], Math.min(1, on)).multiplyScalar(1 + on * 2.2);
                 bulbs.setColorAt(i, c);
                 g[i] = on * THREE.MathUtils.lerp(0.35, 1, night);

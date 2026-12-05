@@ -19,9 +19,9 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
 
     photos.forEach((p, i) => {
         const li = document.createElement('li');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.setAttribute('aria-label', `Open “${p.title}”`);
+        // a real link to the full photo; with JavaScript it opens in the lightbox instead
+        const link = document.createElement('a');
+        link.href = `${base}photos/${p.file}`;
         const im = document.createElement('img');
         im.src = `${base}photos/sm/${p.file}`;
         im.alt = `Yomi: ${p.title}. ${p.note}`;
@@ -34,9 +34,13 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
         cap.className = 'cap';
         cap.innerHTML = `<strong></strong><span>${String(i + 1).padStart(2, '0')}</span>`;
         cap.querySelector('strong')!.textContent = p.title;
-        button.append(im, cap);
-        button.addEventListener('click', () => lightbox.open(i, button));
-        li.append(button);
+        link.append(im, cap);
+        link.addEventListener('click', (e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // new tab, as usual
+            e.preventDefault();
+            lightbox.open(i, link);
+        });
+        li.append(link);
         grid.append(li);
     });
 

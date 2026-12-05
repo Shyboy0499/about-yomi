@@ -14,6 +14,8 @@ export interface Room {
     hemi: THREE.HemisphereLight;
     lamp: THREE.PointLight;
     rugTop: number;
+    /** the floor cushion: the middle of its top, and which way its long side faces */
+    cushion: { top: THREE.Vector3; yaw: number };
     /** 0 = bright afternoon … 1 = dusk with the lamp on; then `night` 0 … 1 goes on into the night */
     setEvening(v: number, night?: number): void;
     update(time: number): void;
@@ -47,8 +49,8 @@ export function buildRoom(quality: { shadowSize: number }): Room {
     group.add(rug.mesh);
 
     const cushion = buildCushion();
-    cushion.position.set(-2.05, 0, -2.45);
-    cushion.rotation.y = 0.32;
+    cushion.position.set(-1.2, 0, -2.7);
+    cushion.rotation.y = 0.45;
     group.add(cushion);
 
     const lamp = buildLamp();
@@ -80,13 +82,14 @@ export function buildRoom(quality: { shadowSize: number }): Room {
 
     // dusk: the window light warms and fades, the lamp takes over
     const day = { sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), ground: hemi.groundColor.clone(), hemiI: hemi.intensity };
-    const dusk = { sun: new THREE.Color('#ffa772'), sunI: 1.1, sky: new THREE.Color('#d8cdd8'), ground: new THREE.Color('#77665c'), hemiI: 0.86 };
-    const dark = { sun: new THREE.Color('#8fa2d4'), sunI: 0.55, sky: new THREE.Color('#77749a'), ground: new THREE.Color('#3d342e'), hemiI: 0.5 };
+    const dusk = { sun: new THREE.Color('#ffa772'), sunI: 1.1, sky: new THREE.Color('#ddd0c6'), ground: new THREE.Color('#77665c'), hemiI: 0.86 };
+    const dark = { sun: new THREE.Color('#8fa2d4'), sunI: 0.55, sky: new THREE.Color('#6e7b93'), ground: new THREE.Color('#3d342e'), hemiI: 0.5 };
     const shadeMat = lamp.shade.material as THREE.MeshStandardMaterial;
     const lerp = THREE.MathUtils.lerp;
 
     return {
         group, sun, hemi, lamp: lamp.bulb, rugTop: rug.top,
+        cushion: { top: new THREE.Vector3(cushion.position.x, 0.3, cushion.position.z), yaw: cushion.rotation.y },
         setEvening(v, n = 0) {
             sun.color.copy(day.sun).lerp(dusk.sun, v).lerp(dark.sun, n);
             sun.intensity = lerp(lerp(day.sunI, dusk.sunI, v), dark.sunI, n);
@@ -219,7 +222,7 @@ function boucleNormalMap(size = 256) {
 }
 
 function buildCushion() {
-    const w = 1.75, d = 1.25, h = 0.42;
+    const w = 2.1, d = 2.35, h = 0.42; // big enough to kneel on
     const geo = new THREE.BoxGeometry(1, 1, 1, 48, 6, 36);
     const p = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {

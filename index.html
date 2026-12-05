@@ -5,8 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Yomi</title>
     <meta name="description" content="Yomi, a seal-point cat with blue eyes, rebuilt in code: procedural modelling, shell fur, GLSL shaders, a VideoTexture TV and SSAO, in Three.js.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Yomi">
+    <meta property="og:title" content="Yomi, rebuilt in code">
+    <meta property="og:description" content="A seal-point cat in Three.js: procedural fur, shader portraits, a little house, and Yomi’s human, who scratches on request.">
+    <meta property="og:url" content="https://shyboy0499.github.io/about-yomi/">
+    <meta property="og:image" content="https://shyboy0499.github.io/about-yomi/photos/yomi-01.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="1600">
+    <meta property="og:image:alt" content="Yomi, a seal-point cat, on a green rug next to a mustard cushion">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#e9e2d8">
     <meta name="color-scheme" content="light">
+    <link rel="stylesheet" href="/src/style.css">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M6 34 L9 6 L17 15 Q20 14 23 15 L31 6 L34 34 Z' fill='%233a271d'/%3E%3Ccircle cx='14.5' cy='23' r='3' fill='%236d96bf'/%3E%3Ccircle cx='25.5' cy='23' r='3' fill='%236d96bf'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -29,22 +40,27 @@
             <a href="#tv" data-nav="4"><span>04</span> Video</a>
             <a href="#light" data-nav="5"><span>05</span> SSAO</a>
             <a href="#home" data-nav="6"><span>06</span> Shelter</a>
-            <a href="#album" data-nav="7"><span>07</span> Photos</a>
+            <a href="#owner" data-nav="7"><span>07</span> Human</a>
+            <a href="#album" data-nav="8"><span>08</span> Photos</a>
         </nav>
         <div class="top-right">
+            <button class="still" id="still" type="button" aria-pressed="false" aria-label="Pause the scene">
+                <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5.5" width="3.4" height="13" rx="1.2"/><rect x="13.6" y="5.5" width="3.4" height="13" rx="1.2"/></svg>
+                <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 6.2c0-.9 1-1.5 1.8-1l8.3 5.2c.7.5.7 1.6 0 2.1l-8.3 5.3c-.8.5-1.8-.1-1.8-1z"/></svg>
+            </button>
             <button class="sound" id="sound" type="button" aria-pressed="false" aria-label="Background music">
                 <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
                 <span class="sound-label">Sound off</span>
             </button>
-            <p class="pets" aria-live="polite"><span id="pet-count">0</span> scratches</p>
+            <p class="pets" aria-live="polite"><span id="pet-count">0</span> <span id="pet-word">scratches</span></p>
         </div>
     </header>
 
     <main class="story" id="story">
         <section class="chapter hero" id="top" data-stop="hero">
-            <div class="hero-copy">
+            <div class="intro">
                 <h1 class="hero-title" aria-label="Yomi"><span>Y</span><span>o</span><span>m</span><span>i</span></h1>
-                <p class="lead">A seal-point cat, rebuilt in code. Blue eyes, chocolate ears, opinions about everything. Click Yomi for a scratch.</p>
+                <p class="lead">A seal-point cat, rebuilt in code. Click Yomi for a scratch.</p>
                 <ul class="stack" aria-label="Built with">
                     <li>Three.js</li><li>TypeScript</li><li>GLSL</li><li>GSAP</li><li>Vite</li>
                 </ul>
@@ -54,7 +70,7 @@
         <section class="chapter" id="model" data-stop="model">
             <article class="card right">
                 <h2>No model files.<br>Just maths.</h2>
-                <p><strong>Procedural modelling (程序化建模).</strong> Yomi is <b data-stat="parts">31</b> signed-distance shapes (ellipsoids, round cones and two cupped ears) melted together with a smooth minimum. A Web Worker samples them <b data-stat="samples">1.1M</b> times and stitches the surface into <b data-stat="triangles">94k</b> triangles. Then <b data-stat="shells">22</b> shells of fur grow out of it in a vertex shader. Keep scrolling: a scanner passes up through Yomi and shows the triangles under the fur.</p>
+                <p><strong>Procedural modelling (程序化建模).</strong> Yomi is <b data-stat="parts">31</b> signed-distance shapes melted together. A Web Worker samples them and stitches the surface into triangles, then <b data-stat="shells">22</b> shells of fur grow out in a vertex shader. Scroll on and a scanner shows the mesh under the fur.</p>
                 <dl class="stats">
                     <div><dt>Shapes</dt><dd data-stat="parts">…</dd></div>
                     <div><dt>Samples</dt><dd data-stat="samples">…</dd></div>
@@ -74,7 +90,7 @@
         <section class="chapter" id="colour" data-stop="colour">
             <article class="card left">
                 <h2>The colour is a<br>temperature map.</h2>
-                <p><strong>A colour-point shader.</strong> Siamese markings come from a heat-sensitive enzyme: pigment only forms where the body runs cool. You arrived in thermal view, where blue is cool and yellow is warm; scroll on and the real colours develop out of that heat map. Every vertex knows how warm it is, and the fragment shader does the rest. Make the room cold and the points darken, and the fur fluffs up.</p>
+                <p><strong>A colour-point shader.</strong> Siamese pigment only forms where the body runs cool. You arrived in thermal view, blue for cool and yellow for warm; scroll on and the real colours develop out of it. Make the room cold and the points darken.</p>
                 <div class="controls">
                     <label class="slider temp">
                         <span>Room temperature</span>
@@ -88,14 +104,14 @@
         <section class="chapter wall-chapter" id="wall" data-stop="wall">
             <article class="card left low">
                 <h2>Five photos,<br>five fragment shaders.</h2>
-                <p><strong>Shader 专场.</strong> One shader, five looks: liquid, a halftone in the rug’s colours, a seal-point duotone, mosaic and “blue eyes only”. The frames dissolve through all ten real photos. Hover a frame to play with it; click it to see the original.</p>
+                <p><strong>Shader 专场.</strong> Liquid, halftone, duotone, mosaic and “blue eyes only”. Scroll and each frame dissolves to the next photo, ten in all. Hover to play; click for the original.</p>
             </article>
         </section>
 
         <section class="chapter" id="tv" data-stop="tv">
             <article class="card left">
                 <h2>Yomi TV.</h2>
-                <p>A real <code>&lt;video&gt;</code> streams into a <code>THREE.VideoTexture</code> on a TV that is itself built from code, then through a CRT shader: curvature, scanlines, colour fringing, and static between channels. Yomi watches along.</p>
+                <p>A real <code>&lt;video&gt;</code> streams into a <code>THREE.VideoTexture</code> on a TV built from code, through a CRT shader: curvature, scanlines and static between channels. Yomi watches along.</p>
                 <div class="controls">
                     <button class="toggle" id="channel" type="button">Next channel</button>
                     <p class="now" aria-live="polite">Now showing: <span id="now-showing">The rug is mine</span></p>
@@ -106,7 +122,7 @@
         <section class="chapter" id="light" data-stop="light">
             <article class="card right">
                 <h2>Shadows in<br>the creases.</h2>
-                <p>Screen-space ambient occlusion (<strong>SSAO</strong>, three.js GTAO) darkens the places light can’t reach: under the chin, where paws meet the rug, along the cushion’s seam. Scroll on and the afternoon turns to evening: the window light fades, the lamp takes over, Yomi gets sleepy, and the soft shadows do more of the work. Switch SSAO off to see what it adds, or look at the AO buffer on its own.</p>
+                <p>Ambient occlusion (<strong>SSAO</strong>, three.js GTAO) darkens what light can’t reach: under the chin, where paws meet the rug. Scroll on and evening falls, the lamp takes over and Yomi gets sleepy.</p>
                 <div class="controls segmented" role="group" aria-label="Ambient occlusion">
                     <button type="button" data-ao="on" aria-pressed="true">SSAO on</button>
                     <button type="button" data-ao="off" aria-pressed="false">Off</button>
@@ -118,10 +134,25 @@
         <section class="chapter" id="home" data-stop="home">
             <article class="card left">
                 <h2>A little house<br>for a little cat.</h2>
-                <p>When night falls, Yomi hops home. The house is code too: <b data-stat="shingles">400</b> scalloped shingles are copies of one shape, drawn by a single <code>InstancedMesh</code> in one draw call. The arched door and the heart window are cut out of extruded shapes, and <b data-stat="bulbs">26</b> fairy lights hang on sagging curves. The pom-pom swings on a string simulated with verlet integration. Bat it with your pointer and see who wakes up. Click the house to switch the lights.</p>
+                <p>At night Yomi hops home. <b data-stat="shingles">400</b> shingles are one <code>InstancedMesh</code>, a single draw call; <b data-stat="bulbs">26</b> fairy lights hang on sagging curves, and the pom-pom swings on a verlet string. Bat it and see who wakes up.</p>
                 <div class="controls">
                     <button class="toggle" id="lights" type="button" aria-pressed="false">Fairy lights</button>
                     <button class="toggle" id="bat" type="button">Bat the pom-pom</button>
+                </div>
+            </article>
+        </section>
+
+        <section class="chapter owner-chapter" id="owner" data-stop="owner">
+            <article class="card right">
+                <h2>Yomi’s human.</h2>
+                <ul class="booth" aria-label="Yomi’s human">
+                    <li><img src="/owner/owner-1.jpg" width="480" height="640" loading="lazy" decoding="async" alt="Yomi’s human, long brown hair, looking straight into the camera"></li>
+                    <li><img src="/owner/owner-2.jpg" width="480" height="640" loading="lazy" decoding="async" alt="Yomi’s human with a fine silver necklace, chin slightly down"></li>
+                    <li><img src="/owner/owner-3.jpg" width="480" height="640" loading="lazy" decoding="async" alt="Yomi’s human, rosy cheeks, a soft half smile"></li>
+                </ul>
+                <p>Rebuilt in code and kneeling on the cushion: <b data-stat="owner">95</b> soft shapes blended into one face and figure, <b data-stat="strands">4,212</b> hairs grown strand by strand, and two arms that work out their own reach. Click Yomi and a hand comes over for a scratch.</p>
+                <div class="controls">
+                    <button class="toggle" id="scratch" type="button">Scratch Yomi</button>
                 </div>
             </article>
         </section>

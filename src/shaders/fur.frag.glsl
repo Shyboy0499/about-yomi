@@ -50,9 +50,10 @@ float vnoise(vec3 p) {
 
 // what a thermal camera would show: cold blue extremities, a hot core
 vec3 thermal(float t) {
-    vec3 c = mix(vec3(0.07, 0.06, 0.32), vec3(0.45, 0.12, 0.55), smoothstep(0.0, 0.3, t));
-    c = mix(c, vec3(0.92, 0.3, 0.16), smoothstep(0.3, 0.6, t));
-    c = mix(c, vec3(1.0, 0.8, 0.25), smoothstep(0.6, 0.85, t));
+    vec3 c = mix(vec3(0.03, 0.07, 0.28), vec3(0.09, 0.36, 0.82), smoothstep(0.0, 0.3, t));
+    c = mix(c, vec3(0.1, 0.68, 0.72), smoothstep(0.3, 0.45, t));
+    c = mix(c, vec3(0.96, 0.46, 0.14), smoothstep(0.45, 0.65, t));
+    c = mix(c, vec3(1.0, 0.82, 0.25), smoothstep(0.65, 0.85, t));
     return mix(c, vec3(1.0, 0.97, 0.8), smoothstep(0.88, 1.0, t));
 }
 

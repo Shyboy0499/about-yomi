@@ -29,7 +29,7 @@ const EDGES = [
     [0, 4], [1, 5], [2, 6], [3, 7],
 ];
 
-export function surfaceNets(group: Group, detail = 1): MeshData {
+export function surfaceNets(group: Group, detail = 1, accel = false): MeshData {
     const h = group.cell / detail;
     const [x0, y0, z0] = group.min;
     const nx = Math.ceil((group.max[0] - x0) / h) + 1;
@@ -39,12 +39,15 @@ export function surfaceNets(group: Group, detail = 1): MeshData {
 
     // 1. sample the field
     const field = new Float32Array(nx * ny * nz);
-    let p = 0;
-    for (let k = 0; k < nz; k++) {
-        const z = z0 + k * h;
-        for (let j = 0; j < ny; j++) {
-            const y = y0 + j * h;
-            for (let i = 0; i < nx; i++) field[p++] = sdf(x0 + i * h, y, z);
+    if (accel) sampleCoarseFirst(sdf, field, nx, ny, nz, x0, y0, z0, h);
+    else {
+        let p = 0;
+        for (let k = 0; k < nz; k++) {
+            const z = z0 + k * h;
+            for (let j = 0; j < ny; j++) {
+                const y = y0 + j * h;
+                for (let i = 0; i < nx; i++) field[p++] = sdf(x0 + i * h, y, z);
+            }
         }
     }
     const at = (i: number, j: number, k: number) => field[i + nx * (j + ny * k)];
@@ -163,4 +166,54 @@ export function surfaceNets(group: Group, detail = 1): MeshData {
         index: new Uint32Array(idx),
         samples: nx * ny * nz,
     };
+}
+
+/**
+ * Sample on a grid four times coarser first. Where a coarse cell is far from the
+ * surface at all eight corners, every point inside it is too (a distance field
+ * changes no faster than distance), so its fine samples are interpolated instead
+ * of evaluated. Only the cells near the surface pay for the full field.
+ */
+function sampleCoarseFirst(sdf: Group['sdf'], field: Float32Array, nx: number, ny: number, nz: number,
+    x0: number, y0: number, z0: number, h: number) {
+    const B = 4;
+    const cnx = Math.ceil((nx - 1) / B) + 1, cny = Math.ceil((ny - 1) / B) + 1, cnz = Math.ceil((nz - 1) / B) + 1;
+    const coarse = new Float32Array(cnx * cny * cnz);
+    let p = 0;
+    for (let k = 0; k < cnz; k++)
+        for (let j = 0; j < cny; j++)
+            for (let i = 0; i < cnx; i++) coarse[p++] = sdf(x0 + i * B * h, y0 + j * B * h, z0 + k * B * h);
+    const C = (i: number, j: number, k: number) => coarse[i + cnx * (j + cny * k)];
+    const far = (B / 2 + 2) * h * Math.sqrt(3);
+    const ccx = cnx - 1, ccy = cny - 1;
+    const skip = new Uint8Array(ccx * ccy * (cnz - 1));
+    for (let k = 0; k < cnz - 1; k++)
+        for (let j = 0; j < ccy; j++)
+            for (let i = 0; i < ccx; i++) {
+                let pos = 0, neg = 0;
+                for (let c = 0; c < 8; c++) {
+                    const v = C(i + (c & 1), j + ((c >> 1) & 1), k + ((c >> 2) & 1));
+                    if (v > far) pos++; else if (v < -far) neg++;
+                }
+                skip[i + ccx * (j + ccy * k)] = pos === 8 || neg === 8 ? 1 : 0;
+            }
+    p = 0;
+    for (let k = 0; k < nz; k++) {
+        const ck = Math.min(Math.floor(k / B), cnz - 2), fz = k / B - ck;
+        const z = z0 + k * h;
+        for (let j = 0; j < ny; j++) {
+            const cj = Math.min(Math.floor(j / B), cny - 2), fy = j / B - cj;
+            const y = y0 + j * h;
+            for (let i = 0; i < nx; i++, p++) {
+                const ci = Math.min(Math.floor(i / B), cnx - 2);
+                if (!skip[ci + ccx * (cj + ccy * ck)]) { field[p] = sdf(x0 + i * h, y, z); continue; }
+                const fx = i / B - ci;
+                const c00 = C(ci, cj, ck) * (1 - fx) + C(ci + 1, cj, ck) * fx;
+                const c10 = C(ci, cj + 1, ck) * (1 - fx) + C(ci + 1, cj + 1, ck) * fx;
+                const c01 = C(ci, cj, ck + 1) * (1 - fx) + C(ci + 1, cj, ck + 1) * fx;
+                const c11 = C(ci, cj + 1, ck + 1) * (1 - fx) + C(ci + 1, cj + 1, ck + 1) * fx;
+                field[p] = (c00 * (1 - fy) + c10 * fy) * (1 - fz) + (c01 * (1 - fy) + c11 * fy) * fz;
+            }
+        }
+    }
 }

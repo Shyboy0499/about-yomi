@@ -32,7 +32,7 @@ export interface Attributes {
 }
 
 export interface Group {
-    name: 'body' | 'head' | 'tail' | 'paw';
+    name: string;
     parts: Part[];
     min: [number, number, number];
     max: [number, number, number];
@@ -44,21 +44,21 @@ export interface Group {
 
 // --- small maths ------------------------------------------------------------
 
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smoothstep = (a: number, b: number, v: number) => {
+export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export const smoothstep = (a: number, b: number, v: number) => {
     const t = clamp01((v - a) / (b - a));
     return t * t * (3 - 2 * t);
 };
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-function smin(a: number, b: number, k: number) {
+export function smin(a: number, b: number, k: number) {
     if (k <= 0) return a < b ? a : b;
     const h = Math.max(k - Math.abs(a - b), 0) / k;
     return (a < b ? a : b) - h * h * k * 0.25;
 }
-const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
+export const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
 
-function ellipsoid(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): Fn {
+export function ellipsoid(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): Fn {
     const ix = 1 / rx, iy = 1 / ry, iz = 1 / rz;
     const ix2 = ix * ix, iy2 = iy * iy, iz2 = iz * iz;
     const rmin = Math.min(rx, ry, rz);
@@ -70,14 +70,14 @@ function ellipsoid(cx: number, cy: number, cz: number, rx: number, ry: number, r
     };
 }
 
-function sphere(cx: number, cy: number, cz: number, r: number): Fn {
+export function sphere(cx: number, cy: number, cz: number, r: number): Fn {
     return (x, y, z) => Math.sqrt((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) - r;
 }
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
 /** Inigo Quilez's exact round cone, plus `t` = 0..1 along its axis. */
-function roundCone(a: V3, b: V3, r1: number, r2: number) {
+export function roundCone(a: V3, b: V3, r1: number, r2: number) {
     const bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2];
     const l2 = bax * bax + bay * bay + baz * baz;
     const rr = r1 - r2;

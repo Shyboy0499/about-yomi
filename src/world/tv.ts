@@ -18,6 +18,8 @@ export interface TV {
     channel: number;
     onChannel: (n: number) => void;
     setActive(on: boolean): void;
+    /** Pause the picture while the scene is paused. */
+    hold(on: boolean): void;
     next(): void;
     update(time: number): void;
 }
@@ -143,6 +145,7 @@ export function buildTV(src: string, channels: { title: string; start: number }[
     };
 
     let active = false;
+    let held = false;
     const tv: TV = {
         group, screen,
         hitTargets: [screen, cabinet, bezel],
@@ -152,7 +155,7 @@ export function buildTV(src: string, channels: { title: string; start: number }[
             if (on === active) return;
             active = on;
             if (on) {
-                video.play().then(() => {
+                if (!held) video.play().then(() => {
                     gsap.to(uniforms.uReady, { value: 1, duration: 0.4 });
                 }).catch(() => { /* will try again on click */ });
                 gsap.to(uniforms.uPower, { value: 1, duration: 0.9, ease: 'power2.out' });
@@ -165,8 +168,13 @@ export function buildTV(src: string, channels: { title: string; start: number }[
                 gsap.to(glow, { intensity: 0, duration: 0.4 });
             }
         },
+        hold(on) {
+            held = on;
+            if (on) video.pause();
+            else if (active) video.play().catch(() => {});
+        },
         next() {
-            if (video.paused) video.play().then(() => gsap.to(uniforms.uReady, { value: 1, duration: 0.4 })).catch(() => {});
+            if (video.paused && !held) video.play().then(() => gsap.to(uniforms.uReady, { value: 1, duration: 0.4 })).catch(() => {});
             const n = (tv.channel + 1) % channels.length;
             drawOsd(n);
             gsap.timeline()
@@ -178,7 +186,7 @@ export function buildTV(src: string, channels: { title: string; start: number }[
         update(t) {
             uniforms.uTime.value = t;
             if (!active) return;
-            glow.intensity = 1.9 + Math.sin(t * 23.0) * 0.12 + Math.sin(t * 3.1) * 0.15;
+            glow.intensity = 2.0;
             // follow the video: each photo has its own stretch of it
             let n = 0;
             for (let i = 0; i < channels.length; i++) if (video.currentTime >= channels[i].start) n = i;

@@ -2,12 +2,10 @@ import '@fontsource/instrument-serif/400.css';
 import '@fontsource/instrument-serif/400-italic.css';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
-import './style.css';
 
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { SplitText } from 'gsap/SplitText';
 import noiseGlsl from './shaders/noise.glsl?raw';
 import YomiWorker from './world/cat/yomi.worker?worker';
 import type { BuildResult } from './world/cat/yomi.worker';
@@ -16,6 +14,10 @@ import { createStage, type AOMode } from './core/stage';
 import { buildRoom, onRug, WALL_Z } from './world/room';
 import { buildPawTrail } from './world/paws';
 import { buildShelter, placeShelter } from './world/shelter';
+import OwnerWorker from './world/owner/owner.worker?worker';
+import type { OwnerResult } from './world/owner/owner.worker';
+import { Owner, type Touch } from './world/owner/owner';
+import { buildGroups } from './world/cat/sdf';
 import { buildWall, type PhotoFrame } from './world/frames';
 import { buildTV } from './world/tv';
 import { Yomi } from './world/cat/yomi';
@@ -23,7 +25,7 @@ import { photos, TV_SEGMENT, MUSIC } from './content';
 import { createMusic } from './audio/music';
 import { buildAlbum } from './ui/album';
 
-gsap.registerPlugin(ScrollTrigger, SplitText);
+gsap.registerPlugin(ScrollTrigger);
 (THREE.ShaderChunk as unknown as Record<string, string>).yomi_noise = noiseGlsl;
 
 const BASE = import.meta.env.BASE_URL;
@@ -160,6 +162,20 @@ async function boot() {
     scene.add(shelter.group);
     fillStats(data, quality.shells, shelter.stats);
 
+    // Yomi's human, kneeling on the cushion from chapter 06 on. Built in a second worker
+    // once Yomi is on screen, so it never holds up the loading screen.
+    const seat = ownerSeat(room.cushion);
+    let owner: Owner | null = null;
+    const ownerBuilt = new Promise<OwnerResult>((resolve, reject) => {
+        const start = () => {
+            const worker = new OwnerWorker();
+            worker.onmessage = (e: MessageEvent<OwnerResult>) => { resolve(e.data); worker.terminate(); };
+            worker.onerror = (e) => reject(e);
+            worker.postMessage({ detail: quality.detail });
+        };
+        if (document.readyState === 'complete') setTimeout(start, 600); else addEventListener('load', () => setTimeout(start, 600), { once: true });
+    });
+
     // paw prints that lead from one chapter's subject to the next
     const trail = buildPawTrail([
         [[0.35, 0.8], [-0.4, 1.4], [-1.35, 1.25], [-1.95, 0.55]],          // hero → model: round to Yomi's side
@@ -206,30 +222,27 @@ async function boot() {
         });
     });
 
-    // chapter headings write themselves in, word by word
-    if (!reduceMotion) {
-        for (const h of $$('.chapter h2, #album h2')) {
-            const split = SplitText.create(h, { type: 'words', mask: 'words', wordsClass: 'w' });
-            gsap.from(split.words, {
-                yPercent: 110, rotate: 4, duration: 0.9, stagger: 0.06, ease: 'power3.out',
-                scrollTrigger: { trigger: h, start: 'top 86%', toggleActions: 'play none none reverse' },
-            });
-        }
-    }
+    // the scene keeps moving on its own (breathing, the telly, the breeze): one button holds it still
+    const stillButton = $<HTMLButtonElement>('#still');
+    let still = reduceMotion;
+    const showStill = () => {
+        stillButton.setAttribute('aria-pressed', String(still));
+        stillButton.setAttribute('aria-label', still ? 'Play the scene' : 'Pause the scene');
+        tv.hold(still);
+    };
+    stillButton.addEventListener('click', () => { still = !still; showStill(); });
+    showStill();
 
     let covered = false;
-    ScrollTrigger.create({ trigger: '#album', start: 'top top', end: 'max', onToggle: (s) => { covered = s.isActive; } });
+    ScrollTrigger.create({
+        trigger: '#album', start: 'top top', end: 'max',
+        onToggle: (s) => { covered = s.isActive; },
+    });
 
-    // section reveals
-    for (const card of reduceMotion ? [] : $$('.card')) {
-        gsap.from(card, { y: 50, autoAlpha: 0, duration: 0.9, ease: 'power3.out', scrollTrigger: { trigger: card, start: 'top 88%', toggleActions: 'play none none reverse' } });
-    }
-    const navLinks = $$('[data-nav]');
-
-    const stops = buildStops();
+    const stops = buildStops(seat);
     let forced = params.has('stop') ? Number(params.get('stop')) : null;
     if (forced !== null) {
-        Object.assign(window, { yomiStop: (n: number) => { forced = n; }, yomi }); // debug hooks for screenshots
+        Object.assign(window, { yomiStop: (n: number) => { forced = n; }, yomi, camera, shelter, gsap, ownerRef: () => owner }); // debug hooks for screenshots
         gsap.ticker.lagSmoothing(0); // keep animations in real time even in a slow software renderer
     }
     let T = forced ?? 0;
@@ -247,13 +260,15 @@ async function boot() {
     const frameMeshes = wall.frames.map((f) => f.mesh);
     const pickables: THREE.Object3D[] = [...yomi.hitTargets, ...frameMeshes, ...tv.hitTargets, ...shelter.hitTargets];
 
-    type Hit = { kind: 'cat' | 'frame' | 'tv' | 'house' | 'toy'; frame?: PhotoFrame; uv?: THREE.Vector2; point: THREE.Vector3 } | null;
+    type Hit = { kind: 'cat' | 'owner' | 'frame' | 'tv' | 'house' | 'toy'; frame?: PhotoFrame; uv?: THREE.Vector2; point: THREE.Vector3 } | null;
     const pick = (ndc: THREE.Vector2): Hit => {
         raycaster.setFromCamera(ndc, camera);
         const hits = raycaster.intersectObjects(pickables, false);
-        const h = hits[0];
+        // until the human has faded in, their (invisible) pick shapes must not catch clicks
+        const h = hits.find((x) => !(owner && owner.fade < 0.5 && owner.hitTargets.includes(x.object as THREE.Mesh)));
         if (!h) return null;
         if (yomi.hitTargets.includes(h.object as THREE.Mesh)) return { kind: 'cat', point: h.point };
+        if (owner?.hitTargets.includes(h.object as THREE.Mesh)) return { kind: 'owner', point: h.point };
         const fi = frameMeshes.indexOf(h.object as THREE.Mesh);
         if (fi >= 0) return { kind: 'frame', frame: wall.frames[fi], uv: h.uv, point: h.point };
         if (h.object === shelter.toy) return { kind: 'toy', point: h.point };
@@ -270,6 +285,8 @@ async function boot() {
         if (!hit) return;
         if (hit.kind === 'cat') {
             pet(e.clientX, e.clientY, ndc.x);
+        } else if (hit.kind === 'owner') {
+            scratchHere();
         } else if (hit.kind === 'frame' && hit.frame) {
             lightbox.open(hit.frame.photo, null);
         } else if (hit.kind === 'tv') {
@@ -283,18 +300,48 @@ async function boot() {
 
     let pets = 0;
     const words = ['prrr', 'mrrp!', 'prrrrrr…', '♥', 'more, please', 'mrow?', 'prrt', '♥ ♥'];
-    const petCount = $('#pet-count');
+    const petCount = $('#pet-count'), petWord = $('#pet-word');
     const purrs = $('#purrs');
     function pet(x: number, y: number, side: number) {
         pets++;
         petCount.textContent = String(pets);
-        yomi.pet(side > 0 ? 1 : -1);
+        petWord.textContent = pets === 1 ? 'scratch' : 'scratches';
+        if (!humanPets()) yomi.pet(side > 0 ? 1 : -1);
         wakeUntil = Math.max(wakeUntil, elapsed + 2.5);
         const blep = pets % 3 === 0;
         if (blep) yomi.blep();
         if (pets % 5 === 0) yomi.wave();
         bubble(pets === 1 ? 'oh! hello' : blep ? 'blep' : words[(pets * 5) % words.length], x, y);
     }
+    // the human strokes the cheek nearest to them, from the whiskers back towards the ear
+    const cheekPaths = [-1, 1].map((sx) => cheekPath(sx));
+    const ownerLocal = new THREE.Vector3(), cp = new THREE.Vector3(), cn = new THREE.Vector3(), c0 = new THREE.Vector3(), c1 = new THREE.Vector3();
+    function humanPets(): boolean {
+        if (!owner || owner.fade < 1 || at !== BESIDE || hopping || owner.petting) return false;
+        yomi.root.worldToLocal(owner.facePoint(ownerLocal));
+        const sx = ownerLocal.x > 0 ? 1 : -1;
+        const path = cheekPaths[sx > 0 ? 1 : 0];
+        const touch = (u: number, out: Touch) => {
+            cp.lerpVectors(path.p0, path.p1, u);
+            cn.lerpVectors(path.n0, path.n1, u).normalize();
+            yomi.headPoint(cp.x, cp.y, cp.z, out.point);
+            yomi.headPoint(cp.x + cn.x, cp.y + cn.y, cp.z + cn.z, out.normal).sub(out.point).normalize();
+            yomi.headPoint(path.p1.x, path.p1.y, path.p1.z, c1);
+            out.along.subVectors(c1, yomi.headPoint(path.p0.x, path.p0.y, path.p0.z, c0)).normalize();
+        };
+        if (!owner.pet(touch)) return false;
+        // Yomi leans into the hand and purrs for as long as it lasts
+        gsap.delayedCall(0.45, () => yomi.pet(-sx));
+        gsap.delayedCall(2.1, () => yomi.pet(-sx));
+        return true;
+    }
+    // a scratch from the card's button, or when Yomi comes out to say hello
+    const scratchHere = () => {
+        yomi.root.localToWorld(headScreen.set(0, 1.5, 0.3)).project(camera);
+        pet((headScreen.x * 0.5 + 0.5) * window.innerWidth, (-headScreen.y * 0.5 + 0.5) * window.innerHeight, headScreen.x);
+    };
+    $('#scratch').addEventListener('click', scratchHere);
+
     function bubble(text: string, x: number, y: number) {
         const el = document.createElement('span');
         el.className = 'purr';
@@ -302,7 +349,7 @@ async function boot() {
         el.style.left = `${x}px`;
         el.style.top = `${y}px`;
         purrs.append(el);
-        gsap.fromTo(el, { y: 0, autoAlpha: 0, scale: 0.8 }, { y: -90, autoAlpha: 1, scale: 1, duration: 0.6, ease: 'back.out(2)' });
+        gsap.fromTo(el, { y: 0, autoAlpha: 0, scale: 0.8 }, { y: -90, autoAlpha: 1, scale: 1, duration: 0.6, ease: 'power2.out' });
         gsap.to(el, { autoAlpha: 0, y: -130, delay: 0.9, duration: 0.6, onComplete: () => el.remove() });
     }
 
@@ -355,11 +402,11 @@ async function boot() {
     loader.hide();
     const title = $$('.hero-title span');
     if (!reduceMotion) {
-        gsap.from(title, { yPercent: 70, autoAlpha: 0, rotate: 6, duration: 1.2, stagger: 0.07, ease: 'power3.out', delay: 0.35 });
-        gsap.from('.hero .lead, .hero .stack, .top', { y: 20, autoAlpha: 0, duration: 1, stagger: 0.08, ease: 'power2.out', delay: 0.7 });
-        gsap.to(intro, { k: 0, duration: 2.8, ease: 'power3.inOut' });
-        yomi.growFur(3.2);
-        gsap.delayedCall(2.6, () => yomi.wave());
+        gsap.from(title, { yPercent: 60, autoAlpha: 0, duration: 0.8, stagger: 0.05, ease: 'power3.out', delay: 0.1 });
+        gsap.from('.hero .lead, .hero .stack', { y: 12, autoAlpha: 0, duration: 0.6, stagger: 0.06, ease: 'power2.out', delay: 0.35 });
+        gsap.to(intro, { k: 0, duration: 1.1, ease: 'power3.out' });
+        yomi.growFur(1.1);
+        gsap.delayedCall(1.4, () => yomi.wave());
     } else {
         yomi.uniforms.uGrow.value = 1;
     }
@@ -370,9 +417,11 @@ async function boot() {
     const right = new THREE.Vector3(), up = new THREE.Vector3();
     const clock = new THREE.Clock();
     let elapsed = 0;
+    let sceneTime = 0;
     let lastPick = 0;
     const wallIndex = ids.indexOf('wall'), tvIndex = ids.indexOf('tv');
     const modelIndex = ids.indexOf('model'), colourIndex = ids.indexOf('colour'), lightIndex = ids.indexOf('light');
+    const ownerIndex = ids.indexOf('owner');
     const ss = THREE.MathUtils.smoothstep;
     const tvScreen = new THREE.Vector3(), headScreen = new THREE.Vector3();
     let lastActive = 0;
@@ -384,11 +433,26 @@ async function boot() {
     const rugSpot = new THREE.Vector3(0, room.rugTop, 0);
     const floorAt = (x: number, z: number) => new THREE.Vector3(x, onRug(x, z) ? room.rugTop : 0, z);
     const heading = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(b.x - a.x, b.z - a.z);
-    const spots = [rugSpot, floorAt(-1.15, -0.2), floorAt(-2.3, -0.35), shelter.mat, shelter.seat];
+    const spots = [rugSpot, floorAt(-1.15, -0.2), floorAt(-2.3, -0.35), shelter.mat, shelter.seat, seat.yomi];
+    const yawAt = [0.35, 0, 0, shelter.seatYaw, shelter.seatYaw, seat.yomiYaw];
+    const RUG = 0, SEAT = 4, BESIDE = 5;
+    // the spots are a little tree: rug - - - doormat - house, and the doormat - beside the human
+    const links = [[1], [0, 2], [1, 3], [2, 4, 5], [3], [3]];
+    const pathBetween = (from: number, to: number) => {
+        const prev = new Array<number>(spots.length).fill(-1);
+        const queue = [from];
+        prev[from] = from;
+        while (queue.length) {
+            const n = queue.shift()!;
+            for (const m of links[n]) if (prev[m] < 0) { prev[m] = n; queue.push(m); }
+        }
+        const path = [to];
+        while (path[0] !== from) path.unshift(prev[path[0]]);
+        return path;
+    };
     const route = (pts: THREE.Vector3[], finalYaw: number) => pts.slice(1).map((to, i) => ({ to, yaw: i === pts.length - 2 ? finalYaw : heading(pts[i], to) }));
-    const pathIn = route(spots, shelter.seatYaw);
-    const pathOut = route([...spots].reverse(), 0.35);
-    let yomiHome = false;
+    const routeBetween = (from: number, to: number) => route(pathBetween(from, to).map((i) => spots[i]), yawAt[to]);
+    let at = RUG; // where Yomi is, or is hopping to
     let firstFrame = true;
     let hopping: gsap.core.Timeline | null = null;
     let nap = 0, alert = 0, wakeUntil = -1, nextSwipe = 0;
@@ -396,12 +460,27 @@ async function boot() {
     const lampColA = new THREE.Color(), lampColB = new THREE.Color();
     const porchGlow = new THREE.Vector3(Math.sin(shelter.seatYaw), 0.3, Math.cos(shelter.seatYaw)).multiplyScalar(0.9);
     const toyScreen = new THREE.Vector3(), lastPointer = new THREE.Vector2();
+    const yomiFace = new THREE.Vector3(), ownerFace = new THREE.Vector3(), ownerAmbient = new THREE.Color();
+    ownerBuilt.then(async (od) => {
+        const o = new Owner(od, yomi.eyeUniforms);
+        o.place(seat.owner, seat.ownerYaw);
+        scene.add(o.root);
+        o.setFade(1);
+        await stage.renderer.compileAsync(o.root, camera).catch(() => {});
+        o.setFade(0);
+        pickables.push(...o.hitTargets);
+        for (const el of document.querySelectorAll<HTMLElement>('[data-stat="owner"]')) el.textContent = String(od.stats.parts);
+        for (const el of document.querySelectorAll<HTMLElement>('[data-stat="strands"]')) el.textContent = od.stats.strands.toLocaleString('en-GB');
+        owner = o;
+    }).catch((err) => console.warn('the human could not be built', err));
     let hadPointer = false;
 
     const frame = () => {
         requestAnimationFrame(frame);
         const dt = Math.min(clock.getDelta(), forced !== null ? 1 / 4 : 1 / 20); // screenshots run in a slow software renderer
+        const sdt = still ? 0 : dt;
         elapsed += dt;
+        sceneTime += sdt;
         if (covered) return;
 
         // where along the tour we are
@@ -439,8 +518,8 @@ async function boot() {
             camera.lookAt(camTarget);
             right.setFromMatrixColumn(camera.matrix, 0);
             up.setFromMatrixColumn(camera.matrix, 1);
-            camPos.addScaledVector(right, parallax.x * 0.18 + Math.sin(elapsed * 0.3) * 0.05);
-            camPos.addScaledVector(up, parallax.y * 0.1 + Math.sin(elapsed * 0.23) * 0.03);
+            camPos.addScaledVector(right, parallax.x * 0.18 + Math.sin(sceneTime * 0.3) * 0.05);
+            camPos.addScaledVector(up, parallax.y * 0.1 + Math.sin(sceneTime * 0.23) * 0.03);
         }
         camera.position.copy(camPos);
         camera.lookAt(camTarget);
@@ -449,7 +528,7 @@ async function boot() {
 
         // which chapter is in charge
         const active = Math.round(T);
-        navLinks.forEach((l) => l.classList.toggle('active', Number(l.dataset.nav) === active && active > 0));
+        const yomiHome = at === SEAT;
         tv.setActive(Math.abs(T - tvIndex) < 0.75);
 
         // pointer: gaze always, hover checks at ~30 Hz
@@ -475,6 +554,7 @@ async function boot() {
             if (active === wallIndex) wall.nudge();              // the frames swing as you arrive
             lastActive = active;
         }
+        wall.setStep(Math.floor(THREE.MathUtils.clamp(wallPan, 0, 1) * (wall.frames.length + 0.999)));
         // 01: a scanner band passes up through Yomi while you read
         const scan = THREE.MathUtils.clamp((reading[modelIndex] - 0.2) / 0.6, 0, 1);
         yomi.setScan(Math.abs(T - modelIndex) < 0.45 && scan > 0 && scan < 1 ? -0.1 + scan * 1.85 : null);
@@ -503,18 +583,34 @@ async function boot() {
             showLights();
         }
 
-        const wantHome = T > homeIndex - 0.45;
-        if (wantHome !== yomiHome && !hopping) {
-            yomiHome = wantHome;
+        // 06 and 07: home to the house at night, then out to sit beside the human
+        const want = T > ownerIndex - 0.45 ? BESIDE : T > homeIndex - 0.45 ? SEAT : RUG;
+        if (want !== at && !hopping) {
+            const from = at;
+            at = want;
             if (firstFrame || reduceMotion) {
-                yomi.root.position.copy(wantHome ? shelter.seat : rugSpot);
-                yomi.root.rotation.y = wantHome ? shelter.seatYaw : 0.35;
+                yomi.root.position.copy(spots[want]);
+                yomi.root.rotation.y = yawAt[want];
             } else {
-                const path = wantHome ? pathIn : pathOut;
+                const path = routeBetween(from, want);
                 hopping = yomi.hop(path, (i) => {
-                    if (wantHome && i === path.length - 1) shelter.bat(new THREE.Vector3(0.5, 0.8, 0)); // the landing shakes the toy
+                    if (want === SEAT && i === path.length - 1) shelter.bat(new THREE.Vector3(0.5, 0.8, 0)); // the landing shakes the toy
                 });
-                hopping.eventCallback('onComplete', () => { hopping = null; });
+                hopping.eventCallback('onComplete', () => {
+                    hopping = null;
+                    if (want === BESIDE && Math.abs(T - ownerIndex) < 0.5) gsap.delayedCall(0.4, scratchHere);
+                });
+            }
+        }
+        if (Math.abs(T - ownerIndex) < 0.6) wakeUntil = Math.max(wakeUntil, elapsed + 0.5); // wide awake for the owner
+        if (owner) {
+            // the human dissolves in on the way from 06 to 07, before Yomi hops over, and out again going back
+            const fade = ss(T, homeIndex + 0.2, ownerIndex - 0.5);
+            if (fade !== owner.fade) owner.setFade(fade);
+            if (owner.root.visible) {
+                owner.setAmbient(ownerAmbient.copy(room.hemi.color).lerp(room.hemi.groundColor, 0.4).multiplyScalar(room.hemi.intensity * 0.36));
+                owner.watch(yomi.headPoint(0, 1.05, 0.3, yomiFace));
+                if (at === BESIDE && !hopping) yomi.focus(owner.facePoint(ownerFace));
             }
         }
         firstFrame = false;
@@ -556,7 +652,7 @@ async function boot() {
         const awake = elapsed < wakeUntil;
         alert += ((awake ? 1 : 0) - alert) * (1 - Math.exp(-dt * (awake ? 6 : 0.8)));
         yomi.setSleepy(Math.max(dusk, nap * 1.62) * (1 - alert * 0.9));
-        if ((dusk > 0.6 || nap > 0.5) && alert < 0.3 && elapsed > nextZ && !reduceMotion) spawnZ();
+        if ((dusk > 0.6 || nap > 0.5) && alert < 0.3 && elapsed > nextZ && !reduceMotion && !still) spawnZ();
 
         // the fur's one warm light: the floor lamp, then the porch lantern once Yomi is home
         const homeK = 1 - ss(yomi.root.position.distanceTo(shelter.seat), 0.4, 2.2);
@@ -567,11 +663,12 @@ async function boot() {
         yomi.setLamp(lampA.lerp(lampB, homeK), lampColA.lerp(lampColB, homeK));
         trail.update(T);
 
-        yomi.update(dt, elapsed);
-        room.update(elapsed);
-        wall.update(elapsed, Math.abs(T - wallIndex) < 1.6);
-        tv.update(elapsed);
-        shelter.update(dt, elapsed, camera, stage.size.height * quality.dpr);
+        yomi.update(sdt, sceneTime);
+        owner?.update(sdt, sceneTime, camera);
+        room.update(sceneTime);
+        wall.update(sceneTime);
+        tv.update(sceneTime);
+        shelter.update(dt, sceneTime, camera, stage.size.height * quality.dpr);
         stage.render();
     };
     // a sleepy "z" drifting up from Yomi's head
@@ -594,7 +691,7 @@ async function boot() {
 
 interface Stop { pos: THREE.Vector3; target: THREE.Vector3; fov: number; shift: [number, number] }
 
-function buildStops() {
+function buildStops(seat: Seat) {
     const desk: Record<string, { pos: [number, number, number]; target: [number, number, number]; shift: [number, number]; mobile?: number; phone?: [number, number, number] }> = {
         hero: { pos: [3.1, 2.0, 5.4], target: [0.15, 0.82, 0.1], shift: [0.17, 0.02] },
         model: { pos: [-2.7, 1.75, 3.5], target: [0, 0.8, 0], shift: [-0.17, 0], phone: [-2.2, 2.0, 4.0] },
@@ -603,8 +700,9 @@ function buildStops() {
         tv: { pos: [-3.0, 2.4, 7.0], target: [1.1, 0.9, 0.45], shift: [0.12, 0] },
         light: { pos: [-5.4, 4.7, 7.4], target: [0.5, 0.45, -0.6], shift: [-0.16, 0] },
         home: { pos: [3.9, 3.03, 2.59], target: [-4.68, 1.65, -1.36], shift: [0.15, 0], mobile: 0.85, phone: [1.22, 2.75, 1.36] },
+        owner: ownerStop(seat),
     };
-    const order = ['hero', 'model', 'colour', 'wall', 'tv', 'light', 'home'];
+    const order = ['hero', 'model', 'colour', 'wall', 'tv', 'light', 'home', 'owner'];
     let cacheAspect = -1;
     let cache: Stop[] = [];
     return (aspect: number): Stop[] => {
@@ -624,6 +722,53 @@ function buildStops() {
         });
         return cache;
     };
+}
+
+interface Seat { owner: THREE.Vector3; ownerYaw: number; yomi: THREE.Vector3; yomiYaw: number; facing: THREE.Vector3; right: THREE.Vector3 }
+
+// The human kneels on the cushion, facing out into the room. Yomi sits on the floor at
+// their right, a little in front, turned in towards them, so the right hand reaches the cheek.
+function ownerSeat(cushion: { top: THREE.Vector3; yaw: number }): Seat {
+    const facing = new THREE.Vector3(Math.sin(cushion.yaw), 0, Math.cos(cushion.yaw));
+    const right = new THREE.Vector3(-facing.z, 0, facing.x);
+    const owner = cushion.top.clone().addScaledVector(facing, -0.3);
+    const yomi = owner.clone().setY(0).addScaledVector(right, 1.62).addScaledVector(facing, 0.55);
+    const yomiFacing = facing.clone().addScaledVector(right, -0.45).normalize();
+    return { owner, ownerYaw: cushion.yaw, yomi, yomiYaw: Math.atan2(yomiFacing.x, yomiFacing.z), facing, right };
+}
+
+// 07: in front of the two of them, a little to Yomi's side so both faces show
+function ownerStop(seat: Seat) {
+    const mid = seat.owner.clone().lerp(seat.yomi, 0.4).setY(2.0);
+    const dir = seat.facing.clone().addScaledVector(seat.right, 0.42).normalize();
+    const pos = mid.clone().addScaledVector(dir, 11.5).add(new THREE.Vector3(0, 1.3, 0));
+    return {
+        pos: pos.toArray() as [number, number, number],
+        target: mid.toArray() as [number, number, number],
+        shift: [-0.2, 0] as [number, number],
+    };
+}
+
+/** Yomi's cheek, both sides, as two points (whisker pad → under the ear) with their normals. */
+function cheekPath(side: number) {
+    const head = buildGroups().find((g) => g.name === 'head')!.sdf;
+    const hit = (y: number, z: number) => {
+        let x = side * 0.9;
+        for (let i = 0; i < 96; i++) {
+            const d = head(x, y, z);
+            if (d < 1e-4) break;
+            x -= side * Math.max(d * 0.9, 1e-4);
+        }
+        const p = new THREE.Vector3(x, y, z), e = 0.002;
+        const n = new THREE.Vector3(
+            head(x + e, y, z) - head(x - e, y, z),
+            head(x, y + e, z) - head(x, y - e, z),
+            head(x, y, z + e) - head(x, y, z - e),
+        ).normalize();
+        return { p, n };
+    };
+    const a = hit(0.98, 0.22), b = hit(1.12, -0.02);
+    return { p0: a.p, n0: a.n, p1: b.p, n1: b.n };
 }
 
 function fillStats(data: BuildResult, shells: number, house: { shingles: number; bulbs: number }) {

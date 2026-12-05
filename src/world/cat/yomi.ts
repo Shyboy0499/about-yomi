@@ -51,6 +51,9 @@ export class Yomi {
     };
     readonly eyeUniforms = {
         uPupil: { value: 0.62 },
+        uPupilTall: { value: 0.66 },
+        uIrisSize: { value: 1.05 },
+        uSclera: { value: new THREE.Color(0.28, 0.25, 0.22) }, // the little there is
         uIrisInner: { value: new THREE.Color('#d3ebf8') },
         uIrisOuter: { value: new THREE.Color('#5c93c9') },
         uLimbus: { value: new THREE.Color('#1f3b5a') },
@@ -86,6 +89,7 @@ export class Yomi {
     private busy = { wave: false, blep: false };
     private time = 0;
     private readonly tmp = new THREE.Vector3();
+    private readonly neckAt = new THREE.Vector3();
 
     constructor(data: BuildResult, shells: number) {
         this.uniforms.uShells.value = shells;
@@ -93,6 +97,7 @@ export class Yomi {
         const tailRoot = new THREE.Vector3(...LANDMARKS.tailRoot);
         const shoulder = new THREE.Vector3(...LANDMARKS.shoulder);
 
+        this.neckAt.copy(neck);
         this.head.position.copy(neck);
         this.head.rotation.order = 'YXZ';
         this.tail.position.copy(tailRoot);
@@ -351,6 +356,12 @@ export class Yomi {
 
     showMesh(on: boolean) {
         this.meshMode = on;
+    }
+
+    /** A point in Yomi's model space on the head, in world space as the head is posed right now. */
+    headPoint(x: number, y: number, z: number, out = new THREE.Vector3()) {
+        this.head.updateWorldMatrix(true, false);
+        return this.head.localToWorld(out.set(x, y, z).sub(this.neckAt));
     }
 
     /** Hello! The near front paw goes up, waves, and comes back down. */

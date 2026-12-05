@@ -32,7 +32,9 @@ export interface Wall {
     setHover(frame: PhotoFrame | null, uv?: THREE.Vector2): void;
     /** set every frame swinging on its nail, as if someone walked past */
     nudge(): void;
-    update(time: number, active: boolean): void;
+    update(time: number): void;
+    /** 0 … frames: how many frames have moved on to the second set of photos. */
+    setStep(step: number): void;
 }
 
 const PHOTO_W = 1.0, PHOTO_H = 1.333;
@@ -116,24 +118,20 @@ export function buildWall(textures: THREE.Texture[], labelFont: string): Wall {
         frames.push({ mesh: photo, material, photo: i % textures.length, mode: i, hang, swing: { angle: 0 }, tilt: 0 });
     });
 
-    // cycle the photos: one frame at a time, always to a photo not on show
-    let next = frames.length % textures.length;
-    let turn = 0;
-    let clock = 0;
-    const swap = () => {
-        const f = frames[turn % frames.length];
-        turn++;
-        const shown = new Set(frames.map((fr) => fr.photo));
-        let tries = 0;
-        while (shown.has(next) && tries++ < textures.length) next = (next + 1) % textures.length;
-        const tex = textures[next];
+    // the photos change with the scroll: at step s the first s frames show the second set
+    let step = 0;
+    const show = (f: PhotoFrame, photo: number) => {
+        if (f.photo === photo) return;
         const u = f.material.uniforms;
+        gsap.killTweensOf(u.uMix);
+        if (u.uMix.value > 0.5) { u.uTexA.value = u.uTexB.value; u.uSizeA.value = u.uSizeB.value; }
+        u.uMix.value = 0;
+        const tex = textures[photo];
         u.uTexB.value = tex;
         u.uSizeB.value = sizeOf(tex);
-        f.photo = next;
-        next = (next + 1) % textures.length;
-        gsap.fromTo(u.uMix, { value: 0 }, {
-            value: 1, duration: 1.8, ease: 'power2.inOut',
+        f.photo = photo;
+        gsap.to(u.uMix, {
+            value: 1, duration: 0.9, ease: 'power2.inOut',
             onComplete: () => {
                 u.uTexA.value = u.uTexB.value;
                 u.uSizeA.value = u.uSizeB.value;
@@ -165,19 +163,19 @@ export function buildWall(textures: THREE.Texture[], labelFont: string): Wall {
                 gsap.fromTo(f.swing, { angle: kick }, { angle: 0, duration: 2.6, delay: i * 0.09, ease: 'elastic.out(1, 0.28)', overwrite: true });
             });
         },
-        update(t, active) {
+        update(t) {
             const dt = t - time.value;
             time.value = t;
             for (const f of frames) {
                 const target = f.swing.angle + f.tilt;
                 f.hang.rotation.z += (target - f.hang.rotation.z) * Math.min(1, dt * 14);
             }
-            if (!active) return;
-            clock += dt;
-            if (clock > 3.2) {
-                clock = 0;
-                swap();
-            }
+        },
+        setStep(s) {
+            s = Math.max(0, Math.min(frames.length, Math.round(s)));
+            if (s === step) return;
+            step = s;
+            frames.forEach((f, i) => show(f, (i + (i < s ? frames.length : 0)) % textures.length));
         },
     };
 }

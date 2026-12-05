@@ -1,5 +1,8 @@
-// Yomi's blue eye: a procedural iris under a glossy cornea.
+// Yomi's blue eye (and the human's brown ones): a procedural iris under a glossy cornea.
 uniform float uPupil;
+uniform float uPupilTall;  // the pupil's height: tall for a cat, round for a person
+uniform float uIrisSize;   // the iris radius, as an angle from the centre of the eye
+uniform vec3 uSclera;
 uniform vec3 uIrisInner;
 uniform vec3 uIrisOuter;
 uniform vec3 uLimbus;
@@ -24,7 +27,7 @@ float noise2(vec2 p) {
 void main() {
     vec3 p = normalize(vLocal);
     float theta = acos(clamp(p.z, -1.0, 1.0));   // 0 at the centre of the eye
-    float t = theta / 1.05;                       // 1 at the edge of the iris
+    float t = theta / uIrisSize;                  // 1 at the edge of the iris
     float ang = atan(p.y, p.x);
 
     // iris: pale centre, deeper rim, radial fibres
@@ -35,9 +38,9 @@ void main() {
 
     // pupil: an upright oval that widens with uPupil
     vec2 planar = vec2(cos(ang), sin(ang)) * t;
-    float pr = length(vec2(planar.x / mix(0.16, 0.58, uPupil), planar.y / 0.66));
+    float pr = length(vec2(planar.x / mix(0.16, 0.58, uPupil), planar.y / uPupilTall));
     vec3 col = mix(vec3(0.006, 0.006, 0.01), iris, smoothstep(0.96, 1.06, pr));
-    col = mix(col, vec3(0.28, 0.25, 0.22), smoothstep(1.0, 1.08, t)); // the little sclera there is
+    col = mix(col, uSclera, smoothstep(1.0, 1.08, t)); // the sclera
 
     vec3 N = normalize(vWorldNormal);
     vec3 V = normalize(cameraPosition - vWorldPos);
