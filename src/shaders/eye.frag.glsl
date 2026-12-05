@@ -1,4 +1,4 @@
-// Yomi's blue eye (and the human's brown ones): a procedural iris under a glossy cornea.
+// Yomi's blue eyes: a procedural iris under a glossy cornea.
 uniform float uPupil;
 uniform float uPupilTall;  // the pupil's height: tall for a cat, round for a person
 uniform float uIrisSize;   // the iris radius, as an angle from the centre of the eye

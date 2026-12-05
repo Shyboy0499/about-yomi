@@ -440,9 +440,9 @@ async function boot() {
     const lampColA = new THREE.Color(), lampColB = new THREE.Color();
     const porchGlow = new THREE.Vector3(Math.sin(shelter.seatYaw), 0.3, Math.cos(shelter.seatYaw)).multiplyScalar(0.9);
     const toyScreen = new THREE.Vector3(), lastPointer = new THREE.Vector2();
-    const yomiFace = new THREE.Vector3(), ownerFace = new THREE.Vector3(), ownerAmbient = new THREE.Color(), lampWarmth = new THREE.Color(1.18, 1.0, 0.84);
+    const yomiFace = new THREE.Vector3(), ownerFace = new THREE.Vector3();
     ownerBuilt.then(async (od) => {
-        const o = new Owner(od, yomi.eyeUniforms);
+        const o = new Owner(od);
         o.place(seat.owner, seat.ownerYaw);
         scene.add(o.root);
         o.setFade(1);
@@ -583,7 +583,6 @@ async function boot() {
             const fade = ss(T, homeIndex + 0.2, ownerIndex - 0.5);
             if (fade !== owner.fade) owner.setFade(fade);
             if (owner.root.visible) {
-                owner.setAmbient(ownerAmbient.copy(room.hemi.color).lerp(room.hemi.groundColor, 0.4).multiplyScalar(room.hemi.intensity * 0.36).multiply(lampWarmth)); // the eyes only see this and one light: warm it like the lamp
                 owner.watch(yomi.headPoint(0, 1.05, 0.3, yomiFace));
                 if (at === BESIDE && !hopping) yomi.focus(owner.facePoint(ownerFace));
             }
@@ -701,22 +700,22 @@ function buildStops(seat: Seat) {
 
 interface Seat { owner: THREE.Vector3; ownerYaw: number; yomi: THREE.Vector3; yomiYaw: number; facing: THREE.Vector3; right: THREE.Vector3 }
 
-// The human kneels on the cushion, facing out into the room. Yomi sits on the floor at
-// their right, a little in front, turned in towards them, so the right hand reaches the cheek.
+// Beibei kneels on the left half of the cushion, facing out into the room. Yomi sits up on
+// the right half, a little in front and facing the room, so her right hand reaches the cheek.
 function ownerSeat(cushion: { top: THREE.Vector3; yaw: number }): Seat {
     const facing = new THREE.Vector3(Math.sin(cushion.yaw), 0, Math.cos(cushion.yaw));
     const right = new THREE.Vector3(-facing.z, 0, facing.x);
-    const owner = cushion.top.clone().addScaledVector(facing, -0.3);
-    const yomi = owner.clone().setY(0).addScaledVector(right, 1.62).addScaledVector(facing, 0.55);
-    const yomiFacing = facing.clone().addScaledVector(right, -0.45).normalize();
+    const owner = cushion.top.clone().addScaledVector(right, -0.32).addScaledVector(facing, -0.25);
+    const yomi = cushion.top.clone().addScaledVector(right, 0.72).addScaledVector(facing, 0.5).setY(cushion.top.y - 0.03);
+    const yomiFacing = facing.clone().addScaledVector(right, 0.08).normalize();
     return { owner, ownerYaw: cushion.yaw, yomi, yomiYaw: Math.atan2(yomiFacing.x, yomiFacing.z), facing, right };
 }
 
 // 07: in front of the two of them, a little to Yomi's side so both faces show
 function ownerStop(seat: Seat) {
-    const mid = seat.owner.clone().lerp(seat.yomi, 0.4).setY(2.0);
+    const mid = seat.owner.clone().lerp(seat.yomi, 0.45).setY(1.75);
     const dir = seat.facing.clone().addScaledVector(seat.right, 0.42).normalize();
-    const pos = mid.clone().addScaledVector(dir, 11.5).add(new THREE.Vector3(0, 1.3, 0));
+    const pos = mid.clone().addScaledVector(dir, 9.2).add(new THREE.Vector3(0, 1.1, 0));
     return {
         pos: pos.toArray() as [number, number, number],
         target: mid.toArray() as [number, number, number],
