@@ -21,7 +21,7 @@ function smileOf(face: MeshData) {
         const x = p[i], y = p[i + 1], z = p[i + 2];
         if (z < 0.04) continue;
         const ax = Math.abs(x), s = Math.sign(x) || 1;
-        const corner = Math.exp(-(((ax - 0.0235) / 0.0095) ** 2 + ((y + 0.0545) / 0.008) ** 2));
+        const corner = Math.exp(-(((ax - 0.0212) / 0.009) ** 2 + ((y + 0.0545) / 0.008) ** 2));
         const lip = Math.exp(-(((y + 0.055) / 0.006) ** 2)) * Math.max(0, 1 - ax / 0.03) * 0.35;
         const cheek = Math.exp(-(((ax - 0.034) / 0.016) ** 2 + ((y + 0.03) / 0.015) ** 2));
         out[i] = s * (corner * 0.0024 + lip * 0.0012 * (ax / 0.03));
@@ -38,7 +38,7 @@ self.onmessage = (event: MessageEvent<OwnerRequest>) => {
     const meshes = groups.map((g) => surfaceNets(g, detail, true));
     const smile = smileOf(meshes[0]);
     const hair = buildHair(Math.round(3400 * detail * detail));
-    const brows = buildBrows(faceParts().sdf, 150);
+    const brows = buildBrows(faceParts().sdf, 115);
     const result: OwnerResult = {
         meshes, smile, hair, brows,
         stats: {

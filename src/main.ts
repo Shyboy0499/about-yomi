@@ -242,7 +242,7 @@ async function boot() {
     const stops = buildStops(seat);
     let forced = params.has('stop') ? Number(params.get('stop')) : null;
     if (forced !== null) {
-        Object.assign(window, { yomiStop: (n: number) => { forced = n; }, yomi, camera, shelter, gsap, ownerRef: () => owner }); // debug hooks for screenshots
+        Object.assign(window, { yomiStop: (n: number) => { forced = n; }, yomi, camera, shelter, gsap, stage, ownerRef: () => owner }); // debug hooks for screenshots
         gsap.ticker.lagSmoothing(0); // keep animations in real time even in a slow software renderer
     }
     let T = forced ?? 0;
@@ -460,7 +460,7 @@ async function boot() {
     const lampColA = new THREE.Color(), lampColB = new THREE.Color();
     const porchGlow = new THREE.Vector3(Math.sin(shelter.seatYaw), 0.3, Math.cos(shelter.seatYaw)).multiplyScalar(0.9);
     const toyScreen = new THREE.Vector3(), lastPointer = new THREE.Vector2();
-    const yomiFace = new THREE.Vector3(), ownerFace = new THREE.Vector3(), ownerAmbient = new THREE.Color();
+    const yomiFace = new THREE.Vector3(), ownerFace = new THREE.Vector3(), ownerAmbient = new THREE.Color(), lampWarmth = new THREE.Color(1.18, 1.0, 0.84);
     ownerBuilt.then(async (od) => {
         const o = new Owner(od, yomi.eyeUniforms);
         o.place(seat.owner, seat.ownerYaw);
@@ -608,7 +608,7 @@ async function boot() {
             const fade = ss(T, homeIndex + 0.2, ownerIndex - 0.5);
             if (fade !== owner.fade) owner.setFade(fade);
             if (owner.root.visible) {
-                owner.setAmbient(ownerAmbient.copy(room.hemi.color).lerp(room.hemi.groundColor, 0.4).multiplyScalar(room.hemi.intensity * 0.36));
+                owner.setAmbient(ownerAmbient.copy(room.hemi.color).lerp(room.hemi.groundColor, 0.4).multiplyScalar(room.hemi.intensity * 0.36).multiply(lampWarmth)); // the eyes only see this and one light: warm it like the lamp
                 owner.watch(yomi.headPoint(0, 1.05, 0.3, yomiFace));
                 if (at === BESIDE && !hopping) yomi.focus(owner.facePoint(ownerFace));
             }

@@ -33,8 +33,8 @@ export const OWNER = {
     eyeYaw: 0.1,
     eyeTilt: 0.07,
     /** the lid edges, as elevation angles in the eye's frame */
-    lidUp: 0.41,
-    lidDown: -0.52,
+    lidUp: 0.45,
+    lidDown: -0.55,
     /** the scalp, head space */
     scalp: { c: [0, 0.032, -0.012] as V3, r: [0.0725, 0.09, 0.098] as V3 },
     /** the middle of the palm, hand space */
@@ -95,7 +95,7 @@ export function toEye(i: number, px: number, py: number, pz: number, out: number
 
 // --- the lips: swept along the curve of the teeth ----------------------------------------
 
-const MOUTH_W = 0.0226;
+const MOUTH_W = 0.021;
 const mouthZ = (x: number) => 0.0962 - 22 * x * x;
 const mouthY = (x: number) => -0.0525 + 0.0014 * (x / MOUTH_W) ** 2;
 
@@ -107,13 +107,13 @@ function lip(upper: boolean): Fn {
         let h: number, b: number, zc: number;
         if (upper) {
             // a cupid's bow: two soft peaks either side of a small dip
-            h = 0.0056 * Math.pow(Math.max(0, 1 - t * t), 0.55)
+            h = 0.006 * Math.pow(Math.max(0, 1 - t * t), 0.6)
                 + 0.0008 * Math.exp(-(((ax - 0.0052) / 0.0028) ** 2))
                 - 0.0006 * Math.exp(-((X / 0.002) ** 2));
             b = 0.0022 * taper + 0.0006;
             zc = mouthZ(X) - b * 0.55;
         } else {
-            h = 0.0076 * Math.pow(Math.max(0, 1 - (t / 1.02) ** 2), 0.7);
+            h = 0.0082 * Math.pow(Math.max(0, 1 - t * t), 0.75);
             b = 0.0027 * taper + 0.0006;
             zc = mouthZ(X) - 0.0018 - b * 0.5;
         }
@@ -121,7 +121,7 @@ function lip(upper: boolean): Fn {
         const yc = upper ? mouthY(X) + h / 2 : mouthY(X) - h / 2;
         const e = Math.hypot((y - yc) / a, (z - zc) / b);
         const d = (e - 1) * Math.min(a, b);
-        return Math.max(d, Math.abs(x) - MOUTH_W);
+        return smax(d, Math.abs(x) - MOUTH_W, 0.0012);
     };
 }
 
@@ -131,8 +131,8 @@ function lip(upper: boolean): Fn {
 function neckPieces(shrink: number): Piece[] {
     return [
         { d: roundCone([0, -0.055, -0.028], [0, -0.215, -0.032], 0.046 - shrink, 0.05 - shrink).d, k: 0.018 },
-        { d: roundCone([-0.047, -0.05, -0.03], [-0.014, -0.212, 0.03], 0.0098 - shrink, 0.0085 - shrink).d, k: 0.016 },
-        { d: roundCone([0.047, -0.05, -0.03], [0.014, -0.212, 0.03], 0.0098 - shrink, 0.0085 - shrink).d, k: 0.016 },
+        { d: roundCone([-0.047, -0.05, -0.03], [-0.014, -0.212, 0.028], 0.0078 - shrink, 0.007 - shrink).d, k: 0.022 },
+        { d: roundCone([0.047, -0.05, -0.03], [0.014, -0.212, 0.028], 0.0078 - shrink, 0.007 - shrink).d, k: 0.022 },
         { d: ellipsoid(0, -0.15, 0.017, 0.015, 0.03, 0.0115), k: 0.015 },              // throat
     ];
 }
@@ -157,17 +157,19 @@ export function faceParts() {
         { d: ellipsoid(-0.033, -0.022, 0.062, 0.021, 0.019, 0.024), k: 0.02 },        // soft cheeks
         { d: ellipsoid(0.033, -0.022, 0.062, 0.021, 0.019, 0.024), k: 0.02 },
         // the jaw, from the angle under the ear to the chin
-        { d: roundCone([-0.046, -0.053, -0.014], [-0.015, -0.081, 0.063], 0.0135, 0.011).d, k: 0.028 },
-        { d: roundCone([0.046, -0.053, -0.014], [0.015, -0.081, 0.063], 0.0135, 0.011).d, k: 0.028 },
-        { d: ellipsoid(0, -0.0795, 0.0795, 0.0165, 0.0125, 0.0135), k: 0.015 },        // chin
-        { d: ellipsoid(-0.028, 0.02, 0.078, 0.023, 0.008, 0.0095), k: 0.014 },         // brow bone
-        { d: ellipsoid(0.028, 0.02, 0.078, 0.023, 0.008, 0.0095), k: 0.014 },
+        { d: roundCone([-0.046, -0.053, -0.014], [-0.015, -0.079, 0.063], 0.0135, 0.011).d, k: 0.032 },
+        { d: roundCone([0.046, -0.053, -0.014], [0.015, -0.079, 0.063], 0.0135, 0.011).d, k: 0.032 },
+        { d: ellipsoid(0, -0.0775, 0.079, 0.0165, 0.0125, 0.0135), k: 0.015 },         // chin
+        { d: ellipsoid(-0.036, -0.043, 0.046, 0.019, 0.022, 0.026), k: 0.026 },       // lower cheeks
+        { d: ellipsoid(0.036, -0.043, 0.046, 0.019, 0.022, 0.026), k: 0.026 },
+        { d: ellipsoid(-0.027, 0.019, 0.0745, 0.024, 0.009, 0.0095), k: 0.022 },       // brow bone, soft
+        { d: ellipsoid(0.027, 0.019, 0.0745, 0.024, 0.009, 0.0095), k: 0.022 },
         // nose: bridge, tip, two wings and the columella
-        { d: roundCone([0, 0.014, 0.0812], [0, -0.021, 0.1022], 0.0056, 0.0066).d, k: 0.007 },
-        { d: ellipsoid(0, -0.0258, 0.1022, 0.0088, 0.008, 0.0078), k: 0.005 },
-        { d: ellipsoid(-0.0098, -0.0322, 0.0915, 0.006, 0.0058, 0.0068), k: 0.0055 },
-        { d: ellipsoid(0.0098, -0.0322, 0.0915, 0.006, 0.0058, 0.0068), k: 0.0055 },
-        { d: roundCone([0, -0.029, 0.1042], [0, -0.0378, 0.0958], 0.0029, 0.0034).d, k: 0.004 },
+        { d: roundCone([0, 0.012, 0.0806], [0, -0.0195, 0.0995], 0.0046, 0.0058).d, k: 0.008 },
+        { d: ellipsoid(0, -0.0238, 0.0996, 0.0076, 0.0068, 0.007), k: 0.005 },
+        { d: ellipsoid(-0.0091, -0.0304, 0.0902, 0.0054, 0.0052, 0.0062), k: 0.0055 },
+        { d: ellipsoid(0.0091, -0.0304, 0.0902, 0.0054, 0.0052, 0.0062), k: 0.0055 },
+        { d: roundCone([0, -0.027, 0.101], [0, -0.0362, 0.0945], 0.0027, 0.0031).d, k: 0.004 },
         // philtrum ridges
         { d: roundCone([-0.0038, -0.0392, 0.0948], [-0.0052, -0.0468, 0.0962], 0.0013, 0.0015).d, k: 0.004 },
         { d: roundCone([0.0038, -0.0392, 0.0948], [0.0052, -0.0468, 0.0962], 0.0013, 0.0015).d, k: 0.004 },
@@ -178,11 +180,20 @@ export function faceParts() {
     ];
     const lidShells = [sphere(eL[0], eL[1], eL[2], r + 0.0017), sphere(eR[0], eR[1], eR[2], r + 0.0017)];
     const sockets = [
-        ellipsoid(eL[0], 0.003, 0.079, 0.0195, 0.0145, 0.016),
-        ellipsoid(eR[0], 0.003, 0.079, 0.0195, 0.0145, 0.016),
+        ellipsoid(eL[0], 0.002, 0.079, 0.019, 0.0135, 0.016),
+        ellipsoid(eR[0], 0.002, 0.079, 0.019, 0.0135, 0.016),
     ];
+    // the soft roll of skin just under each lower lid
+    const rolls = [0, 1].map((i) => {
+        const e = OWNER.eyes[i], q = [0, 0, 0];
+        return (x: number, y: number, z: number) => {
+            toEye(i, x - e[0], y - e[1], z - e[2], q);
+            const a = OWNER.lidDown - 0.2, R = r + 0.0029;
+            return Math.hypot(q[0] / 0.0108, (q[1] - Math.sin(a) * R) / 0.0024, (q[2] - Math.cos(a) * R) / 0.003) * 0.0024 - 0.0024;
+        };
+    });
     const upperLip = lip(true), lowerLip = lip(false);
-    const nostrils = [ellipsoid(-0.0054, -0.0358, 0.0985, 0.0028, 0.0016, 0.0043), ellipsoid(0.0054, -0.0358, 0.0985, 0.0028, 0.0016, 0.0043)];
+    const nostrils = [ellipsoid(-0.0051, -0.0342, 0.0963, 0.0026, 0.0015, 0.004), ellipsoid(0.0051, -0.0342, 0.0963, 0.0026, 0.0015, 0.004)];
     const sulcus = ellipsoid(0, -0.0668, 0.0935, 0.012, 0.003, 0.004);
     const conchas = [ellipsoid(-0.079, -0.019, -0.006, 0.0055, 0.0125, 0.0085), ellipsoid(0.079, -0.019, -0.006, 0.0055, 0.0125, 0.0085)];
     const base = blend(pieces);
@@ -206,16 +217,17 @@ export function faceParts() {
         const h = Math.min(hull[0](x, y, z), hull[1](x, y, z), hull[2](x, y, z));
         if (h > 0.007) return h;
         let d = base(x, y, z);
-        d = smax(d, -sockets[0](x, y, z), 0.008);
-        d = smax(d, -sockets[1](x, y, z), 0.008);
+        d = smax(d, -sockets[0](x, y, z), 0.01);
+        d = smax(d, -sockets[1](x, y, z), 0.01);
         d = smin(d, lidShells[0](x, y, z), 0.0035);
         d = smin(d, lidShells[1](x, y, z), 0.0035);
+        if (y < 0 && y > -0.03 && z > 0.05) d = smin(d, rolls[x < 0 ? 0 : 1](x, y, z), 0.0028);
         if (x < 0.03 && x > -0.03 && y < -0.034 && y > -0.075) {
             d = smin(d, upperLip(x, y, z), 0.0016);
             d = smin(d, lowerLip(x, y, z), 0.0016);
             d = smax(d, -sulcus(x, y, z), 0.005);
         }
-        if (y < -0.028 && y > -0.044 && z > 0.088) {
+        if (y < -0.027 && y > -0.043 && z > 0.086) {
             d = smax(d, -nostrils[0](x, y, z), 0.0016);
             d = smax(d, -nostrils[1](x, y, z), 0.0016);
         }
@@ -223,7 +235,7 @@ export function faceParts() {
         if (y > -0.02 && y < 0.02 && z > 0.05) d = smax(d, -opening(x < 0 ? 0 : 1, x, y, z), 0.0011);
         return d;
     };
-    return { sdf, upperLip, lowerLip, partCount: pieces.length + 12 };
+    return { sdf, upperLip, lowerLip, partCount: pieces.length + 14 };
 }
 
 /** The hairline, as a height on the eye line's scale, around the head (0 = the front). */
@@ -248,12 +260,13 @@ export function hairlineAt(x: number, z: number) {
 /** Brow centre line and half-thickness at s (0 = the inner end, 1 = the tail). */
 export function browAt(s: number) {
     const y = 0.0175 + 0.009 * Math.sin(Math.min(s / 0.6, 1) * Math.PI / 2) - (s > 0.6 ? 0.0078 * Math.pow((s - 0.6) / 0.4, 1.3) : 0);
-    const half = 0.0035 * Math.pow(Math.max(0, 1 - s), 0.5) + 0.0011;
+    const half = 0.003 * Math.pow(Math.max(0, 1 - s), 0.5) + 0.001;
     return { x: 0.0135 + s * 0.049, y, half };
 }
 
 function faceGroup(cell: number): Group {
     const { sdf, upperLip, lowerLip, partCount } = faceParts();
+    const crease = [0, 0, 0];
     return finish('face', sdf, [-0.1, -0.172, -0.125], [0.1, 0.135, 0.125], cell, partCount, (x, y, z, out) => {
         // a little warmth: cheeks, the tip of the nose, the ears, the lids
         const cheek = (cx: number) => 1 - smoothstep(0.004, 0.024, Math.hypot(x - cx, (y + 0.022) * 1.25, (z - 0.075) * 0.6));
@@ -262,7 +275,7 @@ function faceGroup(cell: number): Group {
         out.warm = Math.min(1, Math.max(cheek(-0.036), cheek(0.036)) * 0.85 + noseTip * 0.45 + ear * 0.5);
         // lips
         const dl = Math.min(upperLip(x, y, z), lowerLip(x, y, z));
-        out.nose = 1 - smoothstep(0.0002, 0.0012, dl);
+        out.nose = (1 - smoothstep(0.0002, 0.0012, dl)) * (1 - 0.4 * smoothstep(0.35, 1, Math.abs(x) / MOUTH_W));
         // the line where the lips meet, deepest at the corners
         const ax0 = Math.abs(x) / MOUTH_W, xm = Math.min(Math.abs(x), MOUTH_W);
         const line = ax0 < 1.02 && z > mouthZ(xm) - 0.008
@@ -282,8 +295,15 @@ function faceGroup(cell: number): Group {
         out.fur = Math.max(scalp, brow);
         // a small mole under the left eye
         out.inner = 1 - smoothstep(0.0007, 0.0013, Math.hypot(x - 0.041, y + 0.0245, (z - 0.08) * 0.3));
-        // the mouth line shares the channel, as a negative number: the two never overlap
+        // the mouth line and the eyelid creases share the channel, as negative numbers: none of them overlap
         if (line > 0.001) out.inner = -line;
+        if (y > -0.005 && y < 0.02 && z > 0.06 && ax > 0.012 && ax < 0.052) {
+            const i = x < 0 ? 0 : 1, e = OWNER.eyes[i];
+            toEye(i, x - e[0], y - e[1], z - e[2], crease);
+            const el = Math.atan2(crease[1], crease[2]), az = Math.atan2(crease[0], crease[2]);
+            const c = (1 - smoothstep(0.012, 0.05, Math.abs(el - (OWNER.lidUp + 0.2 + 0.08 * az * az)))) * (1 - smoothstep(0.55, 0.95, Math.abs(az + (i === 0 ? 0.08 : -0.08))));
+            if (c > 0.001) out.inner = -0.4 * c;
+        }
     });
 }
 
@@ -314,7 +334,7 @@ function shoulderPieces(): Piece[] {
 
 export function bodyField(): Fn {
     const b = blend([...torsoPieces(), ...shoulderPieces()]);
-    const notch = ellipsoid(0, 0.652, 0.044, 0.012, 0.01, 0.012);
+    const notch = ellipsoid(0, 0.652, 0.044, 0.011, 0.009, 0.008);
     return (x, y, z) => smax(b(x, y, z), -notch(x, y, z), 0.01);
 }
 
@@ -376,10 +396,10 @@ function skirtGroup(cell: number): Group {
 // mirror it for the right.
 
 const FINGERS = [
-    { k: [-0.0235, 0.002, 0.082], len: [0.04, 0.023, 0.019], r: 0.0086, curl: [0.2, 0.32, 0.16], spread: -0.07 },
-    { k: [-0.0075, 0.003, 0.087], len: [0.044, 0.027, 0.02], r: 0.0089, curl: [0.24, 0.38, 0.18], spread: 0 },
-    { k: [0.0088, 0.002, 0.083], len: [0.041, 0.026, 0.02], r: 0.0084, curl: [0.29, 0.44, 0.2], spread: 0.06 },
-    { k: [0.0235, -0.001, 0.074], len: [0.032, 0.019, 0.017], r: 0.0074, curl: [0.34, 0.5, 0.22], spread: 0.13 },
+    { k: [-0.0235, 0.002, 0.082], len: [0.04, 0.023, 0.019], r: 0.0079, curl: [0.2, 0.32, 0.16], spread: -0.07 },
+    { k: [-0.0075, 0.003, 0.087], len: [0.044, 0.027, 0.02], r: 0.0082, curl: [0.24, 0.38, 0.18], spread: 0 },
+    { k: [0.0088, 0.002, 0.083], len: [0.041, 0.026, 0.02], r: 0.0077, curl: [0.29, 0.44, 0.2], spread: 0.06 },
+    { k: [0.0235, -0.001, 0.074], len: [0.032, 0.019, 0.017], r: 0.0068, curl: [0.34, 0.5, 0.22], spread: 0.13 },
 ];
 
 function fingerChain(start: V3, lens: number[], curls: number[], spread: number, pitch0 = 0) {
@@ -409,7 +429,7 @@ export function handParts() {
         pieces.push({ d: flatY(roundCone([k[0] * 0.55, 0, 0.012], k, 0.0115, 0.0098).d, 1.25), k: 0.013 });
         pieces.push({ d: sphere(k[0], k[1] + 0.003, k[2] - 0.002, 0.0082), k: 0.006 });                     // knuckle
         const pts = fingerChain(k, f.len, f.curl, f.spread);
-        const rs = [f.r, f.r * 0.93, f.r * 0.86, f.r * 0.8];
+        const rs = [f.r, f.r * 0.92, f.r * 0.84, f.r * 0.76];
         for (let j = 0; j < 3; j++) pieces.push({ d: roundCone(pts[j], pts[j + 1], rs[j], rs[j + 1]).d, k: 0.004 });
         tips.push({ a: pts[2], b: pts[3], r: rs[3] });
     }
@@ -453,7 +473,7 @@ function handGroup(cell: number): Group {
             const ol = Math.hypot(ox, oy, oz) || 1;
             const f = faces[i];
             const up = (ox * f[0] + oy * f[1] + oz * f[2]) / ol;
-            nail = Math.max(nail, smoothstep(0.28, 0.42, u) * (1 - smoothstep(1.12, 1.28, u)) * smoothstep(0.38, 0.62, up));
+            nail = Math.max(nail, smoothstep(0.4, 0.5, u) * (1 - smoothstep(1.06, 1.16, u)) * smoothstep(0.6, 0.74, up));
             warm = Math.max(warm, 1 - smoothstep(0.003, 0.013, Math.hypot(x - t.b[0], y - t.b[1], z - t.b[2])));
         });
         out.nose = nail;
@@ -462,7 +482,7 @@ function handGroup(cell: number): Group {
 }
 
 export function buildOwnerGroups(): Group[] {
-    return [faceGroup(0.0025), bodyGroup(0.0045), topGroup(0.005), skirtGroup(0.0075), handGroup(0.002)];
+    return [faceGroup(0.0017), bodyGroup(0.0045), topGroup(0.005), skirtGroup(0.0075), handGroup(0.002)];
 }
 
 /** Sphere-trace straight down onto a field: the height of its surface at (x, z), or null. */

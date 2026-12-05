@@ -37,11 +37,12 @@ const R_EYE = OWNER.eyeRadius;
 const LID_OPEN = OWNER.lidUp + 0.035;   // the moving upper lid rests just under the fixed one
 const LID_SHUT = OWNER.lidDown + 0.03;
 const LOW_REST = OWNER.lidDown - 0.035;
+const EYE_WARMTH = new THREE.Color(1.12, 1.0, 0.8);
 const CONTACT = 0.022;                  // from Yomi's skin to the middle of the palm: fur, then the palm itself
 
 const COLORS = {
-    skin: '#eec6b0', blush: '#e0968a', lips: '#c0606a', lid: '#e3b3a2', scalp: '#3a281f', brow: '#5d4234', mole: '#5a3a2e',
-    hairRoot: '#3b281e', hairTip: '#5a3f2f', browRoot: '#2c1f19', browTip: '#45332a',
+    skin: '#f0cab9', blush: '#e0968a', lips: '#c0606a', lid: '#e3b3a2', scalp: '#3a281f', brow: '#7a5a48', mole: '#5a3a2e',
+    hairRoot: '#3b281e', hairTip: '#5a3f2f', browRoot: '#3e2c22', browTip: '#5e4637',
     nail: '#eab4ab',
 };
 
@@ -66,6 +67,9 @@ export class Owner {
     private readonly hairM = { value: new THREE.Matrix4() };
     private readonly ambient = { value: new THREE.Color(0.32, 0.3, 0.29) };
     private readonly fadeU = { value: 0 };
+    /** the eyes light themselves from one light: a warmer copy of it, closer to the lamp-lit skin around them */
+    private readonly eyeLight = { value: new THREE.Color() };
+    private readonly lightSrc: { value: THREE.Color };
     private readonly flags = new Map<THREE.Mesh, { shadow: boolean; noAO: boolean }>();
     private readonly eyes: Eye[] = [];
     private readonly face: THREE.Mesh;
@@ -98,11 +102,13 @@ export class Owner {
      *  half-float MSAA target it can dither into a screen-door pattern, where a plain cut-out stays clean. */
     constructor(data: OwnerResult, light: Light, coverage = false) {
         this.stats = data.stats;
+        this.lightSrc = light.uLightColor;
         const byName = Object.fromEntries(data.meshes.map((m) => [m.name, m]));
 
         // --- materials ---------------------------------------------------------------------
-        const faceSkin = skinMaterial({ vertexColors: true, headSkin: this.headM });
+        const faceSkin = skinMaterial({ vertexColors: true, headSkin: this.headM, face: true });
         const skin = skinMaterial({ color: COLORS.skin });
+        const armSkin = skinMaterial({ color: COLORS.skin, coord: true });
         const handSkin = skinMaterial({ vertexColors: true });
         const lidSkin = skinMaterial({ color: COLORS.lid });
         const satin = noFireflies(new THREE.MeshPhysicalMaterial({ color: '#b9d2e8', roughness: 0.38, sheen: 1, sheenColor: new THREE.Color('#ffffff'), sheenRoughness: 0.3, specularIntensity: 0.6 }));
@@ -112,7 +118,7 @@ export class Owner {
         const lash = new THREE.MeshStandardMaterial({ color: '#1a120f', roughness: 0.55, side: THREE.DoubleSide });
         const silver = new THREE.MeshStandardMaterial({ color: '#eef0f3', metalness: 1, roughness: 0.2 });
         const socks = new THREE.MeshStandardMaterial({ color: '#f6f4f1', roughness: 0.92 });
-        const caruncle = noFireflies(new THREE.MeshPhysicalMaterial({ color: '#d6a196', roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.15 }));
+        const caruncle = noFireflies(new THREE.MeshPhysicalMaterial({ color: '#dcaea2', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.35 }));
 
         // --- hierarchy -----------------------------------------------------------------------
         this.root.scale.setScalar(SCALE);
@@ -144,7 +150,7 @@ export class Owner {
         this.headRest.add(this.face);
 
         this.content.add(new THREE.Mesh(geometryOf(byName.body), skin));
-        this.content.add(new THREE.Mesh(geometryOf(byName.top), satin));
+        this.content.add(new THREE.Mesh(geometryOf(byName.top), satinTop()));
         this.root.add(new THREE.Mesh(geometryOf(byName.skirt), pleats));
 
         // hair, which bends with the head down to the jaw and hangs from the shoulders below it
@@ -175,7 +181,7 @@ export class Owner {
                 vertexShader: eyeVert, fragmentShader: FADE_HEAD + eyeFrag.replace('void main() {', FADE_MAIN),
                 uniforms: {
                     uOwnerFade: this.fadeU,
-                    uLightDir: light.uLightDir, uLightColor: light.uLightColor, uAmbient: this.ambient,
+                    uLightDir: light.uLightDir, uLightColor: this.eyeLight, uAmbient: this.ambient,
                     uIrisInner: { value: new THREE.Color('#8b5a34') },
                     uIrisOuter: { value: new THREE.Color('#3c2416') },
                     uLimbus: { value: new THREE.Color('#1c110b') },
@@ -194,7 +200,7 @@ export class Owner {
             const down = new THREE.Group();
             down.add(new THREE.Mesh(downLidGeo, lidSkin), lashes[2]);
             const pink = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), caruncle);
-            pink.scale.set(0.0011, 0.0015, 0.0015);
+            pink.scale.set(0.0008, 0.0011, 0.0011);
             pink.position.set(-side * R_EYE * 0.97, -0.0004, R_EYE * 0.2);
             socket.add(ball, up, down, pink);
             this.head.add(socket);
@@ -251,13 +257,14 @@ export class Owner {
         });
         const skirt = skirtField();
         for (const s of [-1, 1]) {
-            const arm = new Arm(s, v3(OWNER.shoulders[s < 0 ? 0 : 1]), handGeo, handSkin, skin);
+            const arm = new Arm(s, v3(OWNER.shoulders[s < 0 ? 0 : 1]), handGeo, handSkin, armSkin);
             // resting on the lap: palm down, fingers forward and a little in
-            const x = s * 0.078, z = 0.19;
+            // not quite a mirror image: the hands sit at different places, turned differently
+            const x = s < 0 ? -0.082 : 0.092, z = s < 0 ? 0.2 : 0.174;
             const y = surfaceBelow(skirt, x, z) ?? 0.23;
             arm.restPoint.set(x, y + 0.014, z);
-            arm.restNormal.set(s * 0.12, 1, 0).normalize();
-            arm.restAlong.set(-s * 0.38, -0.08, 1).normalize();
+            arm.restNormal.set(s * (s < 0 ? 0.1 : 0.18), 1, 0).normalize();
+            arm.restAlong.set(s < 0 ? 0.44 : -0.3, -0.08, 1).normalize();
             this.content.add(arm.tube, arm.hand);
             this.arms.push(arm);
         }
@@ -356,7 +363,7 @@ export class Owner {
         // breathing, and a lean towards Yomi while petting
         const breath = Math.sin(time * 1.3);
         this.upper.scale.set(1 + breath * 0.003, 1 + breath * 0.005, 1 + breath * 0.004);
-        this.upper.rotation.set(st.lean * 0.12, 0, -this.side * st.lean * 0.1);
+        this.upper.rotation.set(0.015 + st.lean * 0.12, 0.035 * (1 - st.lean), 0.012 - this.side * st.lean * 0.1); // a slight twist at rest
 
         // gaze: Yomi, with a glance at whoever is watching now and then
         if (time > this.nextGlance && !this.busy) {
@@ -369,12 +376,12 @@ export class Owner {
             this.headRest.updateWorldMatrix(true, false);
             const p = this.headRest.worldToLocal(this.tmp.copy(target));
             tYaw = THREE.MathUtils.clamp(Math.atan2(p.x, p.z), -1.1, 1.1);
-            tPitch = THREE.MathUtils.clamp(Math.atan2(-p.y, Math.hypot(p.x, p.z)), -0.5, 0.7);
+            tPitch = THREE.MathUtils.clamp(Math.atan2(-p.y, Math.hypot(p.x, p.z)), -0.5, 0.85);
         }
         const settle = dt === 0 ? 1 : k(3.5);
         this.yaw += (tYaw * 0.4 - this.yaw) * settle;
-        this.pitch += (tPitch * 0.45 - this.pitch) * settle;
-        this.roll += (-this.side * st.happy * 0.12 - this.roll) * (dt === 0 ? 1 : k(4));
+        this.pitch += (tPitch * 0.6 - this.pitch) * settle; // the head bows most of the way, the eyes do the rest
+        this.roll += (0.04 - this.side * st.happy * 0.12 - this.roll) * (dt === 0 ? 1 : k(4)); // a slight tilt at rest
         this.euler.set(this.pitch, this.yaw, this.roll, 'YXZ');
         this.head.quaternion.setFromEuler(this.euler);
         this.head.position.copy(PIVOT).sub(this.tmp2.copy(PIVOT).applyQuaternion(this.head.quaternion));
@@ -385,6 +392,7 @@ export class Owner {
         // eyes: the rest of the way to the target
         const eyeYaw = THREE.MathUtils.clamp(tYaw - this.yaw, -0.5, 0.5);
         const eyePitch = THREE.MathUtils.clamp(tPitch - this.pitch, -0.35, 0.35);
+        this.eyeLight.value.copy(this.lightSrc.value).multiply(EYE_WARMTH);
         const ek = dt === 0 ? 1 : k(16);
         for (const e of this.eyes) {
             const b = e.ball;
@@ -399,8 +407,10 @@ export class Owner {
             gsap.timeline().to(this.blink, { v: 1, duration: 0.075, ease: 'power2.in' }).to(this.blink, { v: 0, duration: 0.14, ease: 'power2.out' });
             this.nextBlink = time + 2.5 + Math.random() * 3.5;
         }
-        const upAngle = THREE.MathUtils.lerp(LID_OPEN - st.happy * 0.14 + Math.max(0, -this.pitch) * 0.2, LID_SHUT, this.blink.v);
-        const downAngle = LOW_REST + st.happy * 0.3;
+        // the lids follow the eyes: down for a look down, up a little for a look up
+        const gaze = this.eyes[0].ball.rotation.x;
+        const upAngle = THREE.MathUtils.lerp(LID_OPEN - st.happy * 0.14 + Math.max(0, -this.pitch) * 0.2 - Math.max(0, gaze) * 0.45 + Math.max(0, -gaze) * 0.3, LID_SHUT, this.blink.v);
+        const downAngle = LOW_REST + st.happy * 0.3 - Math.max(0, gaze) * 0.2;
         for (const e of this.eyes) {
             e.up.rotation.x = -upAngle;
             e.down.rotation.x = -downAngle;
@@ -480,6 +490,14 @@ class Arm {
             }
         this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
         this.geo.setAttribute('normal', new THREE.BufferAttribute(this.nrm, 3).setUsage(THREE.DynamicDrawUsage));
+        // where each vertex sits on an unrolled arm, so the skin's detail stays put as the arm moves
+        const coord = new Float32Array(n * 3);
+        for (let r = 0; r < RINGS; r++)
+            for (let s = 0; s <= SEGS; s++) {
+                const i = (r * (SEGS + 1) + s) * 3, a = (s / SEGS) * Math.PI * 2;
+                coord[i] = Math.cos(a) * 0.03; coord[i + 1] = (r / (RINGS - 1)) * (UPPER + FORE); coord[i + 2] = Math.sin(a) * 0.03 + side;
+            }
+        this.geo.setAttribute('aSkinP', new THREE.BufferAttribute(coord, 3));
         this.geo.setIndex(idx);
         this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0.1), 0.8);
         this.tube = new THREE.Mesh(this.geo, skin);
@@ -696,6 +714,35 @@ function fadeable(m: THREE.Material, fade: { value: number }) {
  * MSAA resolve as a single white dot on an edge. Capping what a pixel sends out stops that.
  */
 const CLAMP = 'outgoingLight = min( outgoingLight, vec3( 1.6 ) );\n#include <opaque_fragment>';
+/** Skin never needs to be brighter than this: lower, so a grazing glint cannot stand out as a speck. */
+const CLAMP_SKIN = 'outgoingLight = min( outgoingLight, vec3( 1.2 ) );\n#include <opaque_fragment>';
+/**
+ * The camisole: satin with soft folds in the shading, gathered under the bust and rippling a
+ * little where it is tucked in at the waist. The folds fade out when they would be under a pixel.
+ */
+function satinTop() {
+    const m = new THREE.MeshPhysicalMaterial({ color: '#b9d2e8', roughness: 0.38, sheen: 1, sheenColor: new THREE.Color('#ffffff'), sheenRoughness: 0.3, specularIntensity: 0.6 });
+    m.onBeforeCompile = (sh) => {
+        sh.vertexShader = 'varying vec3 vFoldP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFoldP = position;');
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vFoldP;\n' + NOISE)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+    vec3 p = vFoldP;
+    float fk = 1.0 - smoothstep( 0.3, 0.8, length( fwidth( p ) ) * 70.0 );
+    float n = skinN( p * 16.0 ) + 0.5 * skinN( p * 37.0 + 2.0 );
+    float ang = atan( p.x, p.z + 0.03 );
+    float under = smoothstep( 0.5, 0.43, p.y ) * smoothstep( 0.3, 0.38, p.y );
+    float h = sin( ang * 12.0 + n * 4.0 + p.y * 20.0 ) * under * 0.0016;
+    h += sin( p.y * 230.0 + n * 7.0 + ang * 3.0 ) * smoothstep( 0.37, 0.31, p.y ) * 0.0005;
+    normal = bumped( normal, h * fk * ${SCALE.toFixed(1)} );
+}`)
+            .replace('#include <opaque_fragment>', CLAMP);
+    };
+    m.customProgramCacheKey = () => 'satin-top';
+    return m;
+}
+
 function noFireflies<M extends THREE.Material>(m: M) {
     m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', CLAMP); };
     m.customProgramCacheKey = () => 'no-fireflies';
@@ -704,24 +751,86 @@ function noFireflies<M extends THREE.Material>(m: M) {
 
 /**
  * Skin: a physical material whose light wraps a little past the shadow line, more in the
- * red than the blue, which is how light that scatters under skin looks from outside.
+ * red than the blue, which is how light that scatters under skin looks from outside; more
+ * so where the surface curves tightly (nose, ears, fingers). On top, all made up as it is
+ * drawn: a soft blotchiness in the colour, pores that break up the highlights, and a
+ * slightly shinier T-zone. The fine layers fade out once they are smaller than a pixel.
  */
-function skinMaterial(o: { color?: string; vertexColors?: boolean; headSkin?: { value: THREE.Matrix4 } }) {
+const NOISE = `
+float skinH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+float skinN( vec3 x ) {
+    vec3 i = floor( x ), f = fract( x );
+    f = f * f * ( 3.0 - 2.0 * f );
+    return mix( mix( mix( skinH( i ), skinH( i + vec3( 1, 0, 0 ) ), f.x ), mix( skinH( i + vec3( 0, 1, 0 ) ), skinH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+                mix( mix( skinH( i + vec3( 0, 0, 1 ) ), skinH( i + vec3( 1, 0, 1 ) ), f.x ), mix( skinH( i + vec3( 0, 1, 1 ) ), skinH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}
+/** Tilt a view-space normal by the slope of a height (in view units), from its screen derivatives. */
+vec3 bumped( vec3 n, float h ) {
+    vec3 dpdx = dFdx( -vViewPosition ), dpdy = dFdy( -vViewPosition );
+    vec3 r1 = cross( dpdy, n ), r2 = cross( n, dpdx );
+    float det = dot( dpdx, r1 );
+    // the tilt, kept small: edge-on (det near 0) it would otherwise blow up into a stray bright pixel
+    vec3 t = sign( det ) * ( dFdx( h ) * r1 + dFdy( h ) * r2 ) / max( abs( det ), 1e-12 );
+    t *= min( 1.0, 0.5 / max( length( t ), 1e-6 ) );
+    return normalize( n - t );
+}
+`;
+const SKIN_NOISE = `
+varying vec3 vSkinP;
+float skinCurv;
+` + NOISE + `
+float skinSeen( float freq ) { return 1.0 - smoothstep( 0.3, 0.8, length( fwidth( vSkinP ) ) * freq ); }
+`;
+const SKIN_COLOUR = `#include <color_fragment>
+{
+    // blotches a few centimetres across, a little redder or paler, and a finer grain
+    float blot = skinN( vSkinP * 42.0 ) * 0.55 + skinN( vSkinP * 105.0 + 7.1 ) * 0.45 * skinSeen( 105.0 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.035, 0.93, 0.92 ), clamp( ( blot - 0.42 ) * 1.5, 0.0, 1.0 ) * 0.7 );
+    diffuseColor.rgb *= 0.975 + 0.05 * mix( 0.5, skinN( vSkinP * 260.0 + 3.3 ), skinSeen( 260.0 ) );
+}`;
+const SKIN_ROUGH = `#include <roughnessmap_fragment>
+roughnessFactor *= 0.9 + 0.2 * mix( 0.5, skinN( vSkinP * 330.0 + 1.9 ), skinSeen( 330.0 ) );
+#ifdef SKIN_FACE
+{
+    // forehead, nose and chin catch the light a little more
+    float tz = exp( -pow( vSkinP.x / 0.014, 2.0 ) ) * step( 0.055, vSkinP.z ) * ( 1.0 - smoothstep( 0.06, 0.09, vSkinP.y ) );
+    roughnessFactor = mix( roughnessFactor, roughnessFactor * 0.74, tz );
+}
+#endif`;
+const SKIN_PORES = `#include <normal_fragment_maps>
+skinCurv = clamp( length( fwidth( vNormal ) ) / max( length( fwidth( vViewPosition ) ), 1e-5 ) * 0.035, 0.0, 1.0 );
+{
+    // pores: a bump from noise, turned into a normal from its screen derivatives
+    // no branch here: screen derivatives are only defined when all four pixels of a quad run them
+    vec3 q = vSkinP * 1500.0;
+    normal = bumped( normal, ( skinN( q ) * 0.65 + skinN( q * 2.3 + 1.7 ) * 0.35 - 0.5 ) * skinSeen( 1500.0 ) * 0.0003 );
+}`;
+
+function skinMaterial(o: { color?: string; vertexColors?: boolean; headSkin?: { value: THREE.Matrix4 }; face?: boolean; coord?: boolean }) {
     const m = new THREE.MeshPhysicalMaterial({
         color: o.vertexColors ? '#ffffff' : o.color, vertexColors: !!o.vertexColors,
-        roughness: 0.5, specularIntensity: 0.45, sheen: 0.35, sheenColor: new THREE.Color('#ffd9cc'), sheenRoughness: 0.5,
+        roughness: 0.5, specularIntensity: 0.5, sheen: 0.22, sheenColor: new THREE.Color('#ffd9cc'), sheenRoughness: 0.68,
     });
+    if (o.face) m.defines = { SKIN_FACE: '' };
     const head = o.headSkin;
     m.onBeforeCompile = (sh) => {
-        if (o.vertexColors) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
-            '#include <roughnessmap_fragment>\nfloat scalpK = smoothstep( 0.12, 0.04, dot( vColor.rgb, vec3( 0.333 ) ) );\nroughnessFactor = mix( roughnessFactor, 0.95, scalpK );')
-            .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor *= 1.0 - scalpK;\nmaterial.specularColor *= 1.0 - 0.85 * scalpK;\nmaterial.specularColorBlended *= 1.0 - 0.85 * scalpK;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', CLAMP);
-        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
-            'vec3 irradiance = dotNL * directLight.color;',
-            `float wrapNL = dot( geometryNormal, directLight.direction );
-            vec3 wrapW = vec3( 0.45, 0.2, 0.13 );
+        sh.vertexShader = (o.coord ? 'attribute vec3 aSkinP;\n' : '') + 'varying vec3 vSkinP;\n' + sh.vertexShader
+            .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSkinP = ${o.coord ? 'aSkinP' : 'position'};`);
+        let rough = SKIN_ROUGH;
+        if (o.vertexColors) rough += '\nfloat scalpK = smoothstep( 0.12, 0.04, dot( vColor.rgb, vec3( 0.333 ) ) );\nroughnessFactor = mix( roughnessFactor, 0.95, scalpK );';
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\n' + SKIN_NOISE)
+            .replace('#include <color_fragment>', SKIN_COLOUR)
+            .replace('#include <roughnessmap_fragment>', rough)
+            .replace('#include <normal_fragment_maps>', SKIN_PORES)
+            .replace('#include <opaque_fragment>', CLAMP_SKIN)
+            .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+                'vec3 irradiance = dotNL * directLight.color;',
+                `float wrapNL = dot( geometryNormal, directLight.direction );
+            vec3 wrapW = vec3( 0.42, 0.18, 0.12 ) * ( 0.75 + 0.9 * skinCurv );
             vec3 irradiance = clamp( ( vec3( wrapNL ) + wrapW ) / ( 1.0 + wrapW ), 0.0, 1.0 ) * directLight.color;`));
+        if (o.vertexColors) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>',
+            '#include <lights_physical_fragment>\nmaterial.sheenColor *= 1.0 - scalpK;\nmaterial.specularColor *= 1.0 - 0.85 * scalpK;\nmaterial.specularColorBlended *= 1.0 - 0.85 * scalpK;');
         if (head) {
             sh.uniforms.uHeadM = head;
             sh.vertexShader = 'attribute float aHead;\nuniform mat4 uHeadM;\n' + sh.vertexShader
@@ -729,7 +838,7 @@ function skinMaterial(o: { color?: string; vertexColors?: boolean; headSkin?: { 
                 .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed = mix( transformed, ( uHeadM * vec4( transformed, 1.0 ) ).xyz, aHead );');
         }
     };
-    m.customProgramCacheKey = () => (head ? 'skin-head' : 'skin');
+    m.customProgramCacheKey = () => `skin-${head ? 1 : 0}-${o.vertexColors ? 1 : 0}-${o.face ? 1 : 0}-${o.coord ? 1 : 0}`;
     return m;
 }
 
