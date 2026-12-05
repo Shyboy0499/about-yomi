@@ -43,26 +43,23 @@
     <main class="story" id="story">
         <section class="chapter hero" id="top" data-stop="hero">
             <div class="hero-copy">
-                <p class="eyebrow">A seal-point cat, rebuilt in code</p>
                 <h1 class="hero-title" aria-label="Yomi"><span>Y</span><span>o</span><span>m</span><span>i</span></h1>
-                <p class="lead">Blue eyes, chocolate ears, opinions about everything. Move your pointer and Yomi watches it. Click Yomi for a scratch.</p>
+                <p class="lead">A seal-point cat, rebuilt in code. Blue eyes, chocolate ears, opinions about everything. Click Yomi for a scratch.</p>
                 <ul class="stack" aria-label="Built with">
                     <li>Three.js</li><li>TypeScript</li><li>GLSL</li><li>GSAP</li><li>Vite</li>
                 </ul>
             </div>
-            <p class="scroll-cue" aria-hidden="true"><span></span>Scroll for the tour</p>
         </section>
 
         <section class="chapter" id="model" data-stop="model">
             <article class="card right">
-                <p class="eyebrow"><span class="num">01</span> Procedural modelling · 程序化建模</p>
-                <h2>No model files.<br><em>Just maths.</em></h2>
-                <p>Yomi is <b data-stat="parts">31</b> signed-distance shapes (ellipsoids, round cones and two cupped ears) melted together with a smooth minimum. A Web Worker samples them <b data-stat="samples">1.1M</b> times and stitches the surface into <b data-stat="triangles">94k</b> triangles. Then <b data-stat="shells">22</b> shells of fur grow out of it in a vertex shader. Keep scrolling: a scanner passes up through Yomi and shows the triangles under the fur.</p>
+                <h2>No model files.<br>Just maths.</h2>
+                <p><strong>Procedural modelling (程序化建模).</strong> Yomi is <b data-stat="parts">31</b> signed-distance shapes (ellipsoids, round cones and two cupped ears) melted together with a smooth minimum. A Web Worker samples them <b data-stat="samples">1.1M</b> times and stitches the surface into <b data-stat="triangles">94k</b> triangles. Then <b data-stat="shells">22</b> shells of fur grow out of it in a vertex shader. Keep scrolling: a scanner passes up through Yomi and shows the triangles under the fur.</p>
                 <dl class="stats">
-                    <div><dt>Shapes</dt><dd data-stat="parts">–</dd></div>
-                    <div><dt>Samples</dt><dd data-stat="samples">–</dd></div>
-                    <div><dt>Triangles</dt><dd data-stat="triangles">–</dd></div>
-                    <div><dt>Built in</dt><dd data-stat="ms">–</dd></div>
+                    <div><dt>Shapes</dt><dd data-stat="parts">…</dd></div>
+                    <div><dt>Samples</dt><dd data-stat="samples">…</dd></div>
+                    <div><dt>Triangles</dt><dd data-stat="triangles">…</dd></div>
+                    <div><dt>Built in</dt><dd data-stat="ms">…</dd></div>
                 </dl>
                 <div class="controls">
                     <label class="slider">
@@ -76,9 +73,8 @@
 
         <section class="chapter" id="colour" data-stop="colour">
             <article class="card left">
-                <p class="eyebrow"><span class="num">02</span> Shader · colour point</p>
-                <h2>The colour is a<br><em>temperature map.</em></h2>
-                <p>Siamese markings come from a heat-sensitive enzyme: pigment only forms where the body runs cool. You arrived in thermal view, where blue is cool and yellow is warm; scroll on and the real colours develop out of that heat map. Every vertex knows how warm it is, and the fragment shader does the rest. Make the room cold and the points darken, and the fur fluffs up.</p>
+                <h2>The colour is a<br>temperature map.</h2>
+                <p><strong>A colour-point shader.</strong> Siamese markings come from a heat-sensitive enzyme: pigment only forms where the body runs cool. You arrived in thermal view, where blue is cool and yellow is warm; scroll on and the real colours develop out of that heat map. Every vertex knows how warm it is, and the fragment shader does the rest. Make the room cold and the points darken, and the fur fluffs up.</p>
                 <div class="controls">
                     <label class="slider temp">
                         <span>Room temperature</span>
@@ -91,19 +87,17 @@
 
         <section class="chapter wall-chapter" id="wall" data-stop="wall">
             <article class="card left low">
-                <p class="eyebrow"><span class="num">03</span> Shader 专场</p>
-                <h2>Five photos,<br><em>five fragment shaders.</em></h2>
-                <p>One shader, five looks: liquid, a halftone in the rug’s colours, a seal-point duotone, mosaic and “blue eyes only”. The frames dissolve through all ten real photos. Hover a frame to play with it; click it to see the original.</p>
+                <h2>Five photos,<br>five fragment shaders.</h2>
+                <p><strong>Shader 专场.</strong> One shader, five looks: liquid, a halftone in the rug’s colours, a seal-point duotone, mosaic and “blue eyes only”. The frames dissolve through all ten real photos. Hover a frame to play with it; click it to see the original.</p>
             </article>
         </section>
 
         <section class="chapter" id="tv" data-stop="tv">
             <article class="card left">
-                <p class="eyebrow"><span class="num">04</span> VideoTexture</p>
-                <h2>Yomi <em>TV.</em></h2>
+                <h2>Yomi TV.</h2>
                 <p>A real <code>&lt;video&gt;</code> streams into a <code>THREE.VideoTexture</code> on a TV that is itself built from code, then through a CRT shader: curvature, scanlines, colour fringing, and static between channels. Yomi watches along.</p>
                 <div class="controls">
-                    <button class="toggle" id="channel" type="button">Next channel ↻</button>
+                    <button class="toggle" id="channel" type="button">Next channel</button>
                     <p class="now" aria-live="polite">Now showing: <span id="now-showing">The rug is mine</span></p>
                 </div>
             </article>
@@ -111,9 +105,8 @@
 
         <section class="chapter" id="light" data-stop="light">
             <article class="card right">
-                <p class="eyebrow"><span class="num">05</span> SSAO</p>
-                <h2>Shadows in<br><em>the creases.</em></h2>
-                <p>Screen-space ambient occlusion (three.js GTAO) darkens the places light can’t reach: under the chin, where paws meet the rug, along the cushion’s seam. Scroll on and the afternoon turns to evening: the window light fades, the lamp takes over, Yomi gets sleepy, and the soft shadows do more of the work. Switch SSAO off to see what it adds, or look at the AO buffer on its own.</p>
+                <h2>Shadows in<br>the creases.</h2>
+                <p>Screen-space ambient occlusion (<strong>SSAO</strong>, three.js GTAO) darkens the places light can’t reach: under the chin, where paws meet the rug, along the cushion’s seam. Scroll on and the afternoon turns to evening: the window light fades, the lamp takes over, Yomi gets sleepy, and the soft shadows do more of the work. Switch SSAO off to see what it adds, or look at the AO buffer on its own.</p>
                 <div class="controls segmented" role="group" aria-label="Ambient occlusion">
                     <button type="button" data-ao="on" aria-pressed="true">SSAO on</button>
                     <button type="button" data-ao="off" aria-pressed="false">Off</button>
@@ -124,8 +117,7 @@
 
         <section class="chapter" id="home" data-stop="home">
             <article class="card left">
-                <p class="eyebrow"><span class="num">06</span> InstancedMesh · verlet</p>
-                <h2>A little house<br><em>for a little cat.</em></h2>
+                <h2>A little house<br>for a little cat.</h2>
                 <p>When night falls, Yomi hops home. The house is code too: <b data-stat="shingles">400</b> scalloped shingles are copies of one shape, drawn by a single <code>InstancedMesh</code> in one draw call. The arched door and the heart window are cut out of extruded shapes, and <b data-stat="bulbs">26</b> fairy lights hang on sagging curves. The pom-pom swings on a string simulated with verlet integration. Bat it with your pointer and see who wakes up. Click the house to switch the lights.</p>
                 <div class="controls">
                     <button class="toggle" id="lights" type="button" aria-pressed="false">Fairy lights</button>
@@ -137,8 +129,7 @@
 
     <section class="album" id="album" aria-labelledby="album-title">
         <div class="album-head">
-            <p class="eyebrow"><span class="num">07</span> The real one</p>
-            <h2 id="album-title">Ten photos, <em>no shaders.</em></h2>
+            <h2 id="album-title">Ten photos, no shaders.</h2>
             <p>Everything above is code. These are Yomi.</p>
         </div>
         <ul class="grid" id="grid"></ul>
@@ -146,18 +137,18 @@
 
     <footer class="footer">
         <p class="footer-name">Yomi</p>
-        <p>Built with Three.js, TypeScript, GLSL, GSAP and Vite. Every shape is code; every photo is real.</p>
-        <a class="back" href="#top">Back to Yomi ↑</a>
+        <p>Code: Three.js, TypeScript, GLSL, GSAP and Vite. Photos: the real Yomi.</p>
+        <a class="back" href="#top">Back to the top</a>
     </footer>
 
     <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo" hidden>
-        <button class="lb-close" id="lb-close" type="button" aria-label="Close">✕</button>
-        <button class="lb-nav lb-prev" id="lb-prev" type="button" aria-label="Previous photo">←</button>
+        <button class="lb-close" id="lb-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <button class="lb-nav lb-prev" id="lb-prev" type="button" aria-label="Previous photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
         <figure>
-            <img id="lb-img" alt="">
+            <img id="lb-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="">
             <figcaption><strong id="lb-title"></strong> <span id="lb-note"></span> <span class="lb-count" id="lb-count"></span></figcaption>
         </figure>
-        <button class="lb-nav lb-next" id="lb-next" type="button" aria-label="Next photo">→</button>
+        <button class="lb-nav lb-next" id="lb-next" type="button" aria-label="Next photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
     </div>
 
     <div class="purrs" id="purrs" aria-hidden="true"></div>

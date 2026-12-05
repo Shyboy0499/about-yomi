@@ -37,7 +37,7 @@ const loader = {
     fill: $('#loader-fill'),
     step: $('#loader-step'),
     set(p: number, text: string) {
-        this.fill.style.width = `${Math.round(p * 100)}%`;
+        this.fill.style.transform = `scaleX(${p.toFixed(3)})`;
         this.step.textContent = text;
     },
     hide() {
@@ -221,7 +221,7 @@ async function boot() {
     ScrollTrigger.create({ trigger: '#album', start: 'top top', end: 'max', onToggle: (s) => { covered = s.isActive; } });
 
     // section reveals
-    for (const card of $$('.card')) {
+    for (const card of reduceMotion ? [] : $$('.card')) {
         gsap.from(card, { y: 50, autoAlpha: 0, duration: 0.9, ease: 'power3.out', scrollTrigger: { trigger: card, start: 'top 88%', toggleActions: 'play none none reverse' } });
     }
     const navLinks = $$('[data-nav]');
@@ -356,7 +356,7 @@ async function boot() {
     const title = $$('.hero-title span');
     if (!reduceMotion) {
         gsap.from(title, { yPercent: 70, autoAlpha: 0, rotate: 6, duration: 1.2, stagger: 0.07, ease: 'power3.out', delay: 0.35 });
-        gsap.from('.hero .eyebrow, .hero .lead, .hero .stack, .top', { y: 20, autoAlpha: 0, duration: 1, stagger: 0.08, ease: 'power2.out', delay: 0.7 });
+        gsap.from('.hero .lead, .hero .stack, .top', { y: 20, autoAlpha: 0, duration: 1, stagger: 0.08, ease: 'power2.out', delay: 0.7 });
         gsap.to(intro, { k: 0, duration: 2.8, ease: 'power3.inOut' });
         yomi.growFur(3.2);
         gsap.delayedCall(2.6, () => yomi.wave());
