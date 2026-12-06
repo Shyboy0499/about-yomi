@@ -31,9 +31,9 @@ const UPPER = OWNER.upperArm, FORE = OWNER.forearm;
 const CONTACT = 0.024; // from Yomi's skin to the middle of the palm: fur, then the palm itself
 
 const COLORS = {
-    skin: '#fcd9ca', blush: '#f59a98', brow: '#8a6652', lash: '#2b1a13', mouthLine: '#b0504c', mouth: '#8c3838', tongue: '#ee8f8c',
+    skin: '#fcd9ca', blush: '#f59a98', brow: '#a0705f', lash: '#2b1a13', mouthLine: '#b0504c', mouth: '#8c3838', tongue: '#ee8f8c',
     iris: '#74401f', irisDark: '#2a150c', irisLight: '#d2955a', pupil: '#180c06', sclera: '#fbf7f4',
-    hair: '#93786a', hairLight: '#ddcbbd',
+    hair: '#c79f8a', hairLight: '#f7d6cf',
     dress: '#bcd6ef', ruffle: '#fbfaf7', silver: '#eef0f4', gem: '#2f6fe6', crystal: '#f2f6ff',
 };
 
