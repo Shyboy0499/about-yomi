@@ -187,6 +187,8 @@ export class Owner {
         }
 
         this.root.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+        // the locks would throw hard shadows over the painted face, so the face takes none
+        this.headRest.traverse((c) => { if ((c as THREE.Mesh).material === faceSkin) c.receiveShadow = false; });
 
         // everything dissolves in together; shadows and AO wait until there is a body to cast them
         const seen = new Set<THREE.Material>();

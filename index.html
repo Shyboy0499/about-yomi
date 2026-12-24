@@ -33,7 +33,7 @@
 
     <header class="top">
         <a class="brand" href="#top">Yomi</a>
-        <nav class="chapters-nav" aria-label="Chapters">
+        <nav class="chapters-nav" id="chapters" aria-label="Chapters">
             <a href="#model" data-nav="1"><span>01</span> Yomi</a>
             <a href="#colour" data-nav="2"><span>02</span> Colour</a>
             <a href="#wall" data-nav="3"><span>03</span> Gallery</a>
@@ -44,6 +44,10 @@
             <a href="#album" data-nav="8"><span>08</span> Photos</a>
         </nav>
         <div class="top-right">
+            <button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="chapters">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h9"/></svg>
+                <span class="vh" id="menu-prefix"></span><span id="menu-label">Chapters</span>
+            </button>
             <button class="still" id="still" type="button" aria-pressed="false" aria-label="Pause the scene">
                 <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5.5" width="3.4" height="13" rx="1.2"/><rect x="13.6" y="5.5" width="3.4" height="13" rx="1.2"/></svg>
                 <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 6.2c0-.9 1-1.5 1.8-1l8.3 5.2c.7.5.7 1.6 0 2.1l-8.3 5.3c-.8.5-1.8-.1-1.8-1z"/></svg>
@@ -52,7 +56,7 @@
                 <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
                 <span class="sound-label">Sound off</span>
             </button>
-            <p class="pets" aria-live="polite"><span id="pet-count">0</span> <span id="pet-word">scratches</span></p>
+            <p class="pets"><span id="pet-count">0</span> <span id="pet-word">scratches</span><span class="pet-heart" aria-hidden="true">♥</span></p>
         </div>
     </header>
 
@@ -60,18 +64,20 @@
         <section class="chapter hero" id="top" data-stop="hero">
             <div class="intro">
                 <h1 class="hero-title" aria-label="Yomi"><span>Y</span><span>o</span><span>m</span><span>i</span></h1>
-                <p class="lead">A seal-point cat with blue eyes. Click Yomi for a scratch.</p>
+                <p class="lead">A seal-point cat with blue eyes. <span class="needs-gl"><span class="mouse">Click</span><span class="touch">Tap</span> Yomi for a scratch, or stroke the fur.</span></p>
+                <a class="cue needs-gl" href="#model">Scroll to look around <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></a>
             </div>
         </section>
 
         <section class="chapter" id="model" data-stop="model">
             <article class="card right">
                 <h2>Cream, with<br>dark points.</h2>
-                <p>A seal-point: cream all over, with dark brown ears, mask, paws and tail, and big blue eyes. Move your pointer and Yomi follows it.</p>
+                <p>A seal-point: cream all over, with dark brown ears, mask, paws and tail, and big blue eyes. <span class="mouse">Move your pointer</span><span class="touch">Drag across the room</span> and Yomi follows it.</p>
                 <div class="controls">
                     <label class="slider">
                         <span>Fluff</span>
                         <input type="range" id="fur" min="0" max="100" value="100">
+                        <span class="ends"><i>Sleek</i><i>Fluffy</i></span>
                     </label>
                 </div>
             </article>
@@ -94,7 +100,7 @@
         <section class="chapter wall-chapter" id="wall" data-stop="wall">
             <article class="card left low">
                 <h2>Yomi on<br>the wall.</h2>
-                <p>Five frames, each in its own style: liquid, rug dots, seal point, mosaic and blue eyes only. Scroll and each frame turns to the next photo, ten in all. Hover to play; click for the original.</p>
+                <p>Five frames, each in its own style: liquid, rug dots, seal point, mosaic and blue eyes only. Scroll and each frame turns to the next photo, ten in all. <span class="mouse">Hover to play; click</span><span class="touch">Tap one</span> for the original.</p>
             </article>
         </section>
 
@@ -135,7 +141,7 @@
                     <li><img src="/owner/owner-2.jpg" width="480" height="640" loading="lazy" decoding="async" alt="Beibei with a fine silver necklace, chin slightly down"></li>
                     <li><img src="/owner/owner-3.jpg" width="480" height="640" loading="lazy" decoding="async" alt="Beibei, rosy cheeks, a soft half smile"></li>
                 </ul>
-                <p>Beibei is 19, streams games and has just brought Yomi home; we used to play together. Click Yomi and she reaches over for a scratch.</p>
+                <p>Beibei is 19, streams games and has just brought Yomi home; we used to play together. <span class="needs-gl"><span class="mouse">Click</span><span class="touch">Tap</span> Yomi and she reaches over for a scratch.</span></p>
                 <div class="controls">
                     <button class="toggle" id="scratch" type="button">Scratch Yomi</button>
                 </div>
@@ -146,15 +152,30 @@
     <section class="album" id="album" aria-labelledby="album-title">
         <div class="album-head">
             <h2 id="album-title">The real Yomi.</h2>
-            <p>Ten photos, no filters. Click one to see it bigger.</p>
+            <p>Ten photos, no filters. <span class="mouse">Click</span><span class="touch">Tap</span> one to see it bigger.</p>
         </div>
         <ul class="grid" id="grid"></ul>
     </section>
 
     <footer class="footer">
-        <p class="footer-name">Yomi</p>
-        <p>A seal-point cat and Beibei, Yomi’s human.</p>
-        <a class="back" href="#top">Back to the top</a>
+        <div>
+            <p class="footer-name">Yomi</p>
+            <p>A seal-point cat and Beibei, Yomi’s human.</p>
+        </div>
+        <nav aria-label="Visit again">
+            <p class="footer-label">Visit again</p>
+            <ul>
+                <li class="needs-gl"><a href="#model">Yomi</a></li>
+                <li class="needs-gl"><a href="#colour">Colour</a></li>
+                <li class="needs-gl"><a href="#wall">Gallery</a></li>
+                <li class="needs-gl"><a href="#tv">TV</a></li>
+                <li class="needs-gl"><a href="#light">Evening</a></li>
+                <li class="needs-gl"><a href="#home">Home</a></li>
+                <li><a href="#owner">Beibei</a></li>
+                <li><a href="#album">Photos</a></li>
+            </ul>
+        </nav>
+        <a class="back" href="#top">Back to the top <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></a>
     </footer>
 
     <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo" hidden>
@@ -168,6 +189,8 @@
     </div>
 
     <div class="purrs" id="purrs" aria-hidden="true"></div>
+    <p class="vh" id="pet-live" aria-live="polite"></p>
+    <div class="tip" id="tip" aria-hidden="true"></div>
     <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@ import '@fontsource-variable/jetbrains-mono';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
 import noiseGlsl from './shaders/noise.glsl?raw';
 import YomiWorker from './world/cat/yomi.worker?worker';
 import type { BuildResult } from './world/cat/yomi.worker';
@@ -24,17 +25,21 @@ import { Yomi } from './world/cat/yomi';
 import { photos, TV_SEGMENT, MUSIC } from './content';
 import { createMusic } from './audio/music';
 import { buildAlbum } from './ui/album';
+import { buildNav } from './ui/nav';
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 (THREE.ShaderChunk as unknown as Record<string, string>).yomi_noise = noiseGlsl;
 
 const BASE = import.meta.env.BASE_URL;
+// absolute, because a relative url() in a custom property resolves against the stylesheet's folder
+const HERO_PHOTO = new URL(`${BASE}photos/yomi-01.jpg`, document.baseURI).href;
 const params = new URLSearchParams(location.search);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const $$ = <T extends HTMLElement = HTMLElement>(sel: string) => Array.from(document.querySelectorAll(sel)) as T[];
 
 const lightbox = buildAlbum(photos, BASE);
+buildNav(reduceMotion);
 const loader = {
     fill: $('#loader-fill'),
     step: $('#loader-step'),
@@ -93,13 +98,13 @@ function hasWebGL2() {
 
 if (!hasWebGL2()) {
     document.documentElement.classList.add('no-webgl');
-    document.documentElement.style.setProperty('--hero-photo', `url("${BASE}photos/yomi-01.jpg")`);
+    document.documentElement.style.setProperty('--hero-photo', `url("${HERO_PHOTO}")`);
     loader.hide();
 } else {
     boot().catch((err) => {
         console.error(err);
         document.documentElement.classList.add('no-webgl');
-        document.documentElement.style.setProperty('--hero-photo', `url("${BASE}photos/yomi-01.jpg")`);
+        document.documentElement.style.setProperty('--hero-photo', `url("${HERO_PHOTO}")`);
         loader.hide();
     });
 }
@@ -275,9 +280,50 @@ async function boot() {
     };
     const toNdc = (e: PointerEvent | MouseEvent, out: THREE.Vector2) => out.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
 
-    canvas.addEventListener('pointermove', (e) => { toNdc(e, pointer); pointerInside = true; pointerDirty = true; });
-    canvas.addEventListener('pointerleave', () => { pointerInside = false; wall.setHover(null); canvas.classList.remove('pointer'); });
+    canvas.addEventListener('pointermove', (e) => {
+        toNdc(e, pointer);
+        pointerInside = true;
+        pointerDirty = true;
+        if (e.pointerType === 'mouse') moveTip(e.clientX, e.clientY);
+        if (stroke) strokeTo(e);
+    });
+    // stroking: hold and rub Yomi, and every bit of travel counts as a scratch
+    const STROKE = 110;
+    let stroke: { x: number; y: number; travel: number } | null = null;
+    let stroked = false; // the click that ends a stroke is not another scratch
+    canvas.addEventListener('pointerdown', (e) => {
+        stroked = false;
+        stroke = e.button === 0 && pick(toNdc(e, new THREE.Vector2()))?.kind === 'cat' ? { x: e.clientX, y: e.clientY, travel: 0 } : null;
+    });
+    const endStroke = () => { stroke = null; };
+    addEventListener('pointerup', endStroke);
+    addEventListener('pointercancel', endStroke);
+    function strokeTo(e: PointerEvent) {
+        if (!stroke) return;
+        stroke.travel += Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y);
+        stroke.x = e.clientX;
+        stroke.y = e.clientY;
+        if (stroke.travel < STROKE) return;
+        stroke.travel = 0;
+        const ndc = toNdc(e, new THREE.Vector2());
+        if (pick(ndc)?.kind !== 'cat') return;
+        stroked = true;
+        pet(e.clientX, e.clientY, ndc.x);
+    }
+    // a small label by the mouse that says what a click will do
+    const tip = $('#tip');
+    const moveTip = (x: number, y: number) => {
+        const flip = x > window.innerWidth - 180;
+        tip.style.transform = `translate(${x + (flip ? -16 : 16)}px, ${y + 18}px)${flip ? ' translateX(-100%)' : ''}`;
+    };
+    const showTip = (hit: Hit) => {
+        const text = !hit ? '' : { cat: 'Scratch Yomi', owner: 'Scratch Yomi', frame: 'See the photo', tv: 'Next channel', toy: 'Bat it', house: shelter.lightsOn ? 'Lights off' : 'Lights on' }[hit.kind];
+        if (text) tip.textContent = text;
+        tip.classList.toggle('on', !!text);
+    };
+    canvas.addEventListener('pointerleave', () => { pointerInside = false; wall.setHover(null); showTip(null); canvas.classList.remove('pointer'); });
     canvas.addEventListener('click', (e) => {
+        if (stroked) { stroked = false; return; }
         const ndc = toNdc(e, new THREE.Vector2());
         const hit = pick(ndc);
         if (!hit) return;
@@ -299,16 +345,21 @@ async function boot() {
     let pets = 0;
     const words = ['prrr', 'mrrp!', 'prrrrrr…', '♥', 'more, please', 'mrow?', 'prrt', '♥ ♥'];
     const petCount = $('#pet-count'), petWord = $('#pet-word');
+    const petLive = $('#pet-live');
+    const announcePets = gsap.delayedCall(1, () => { petLive.textContent = `${pets} ${petWord.textContent}`; }).pause();
     const purrs = $('#purrs');
     function pet(x: number, y: number, side: number) {
         pets++;
         petCount.textContent = String(pets);
+        announcePets.restart(true); // stroking adds up fast, so read the total out once it settles
         petWord.textContent = pets === 1 ? 'scratch' : 'scratches';
         if (!humanPets()) yomi.pet(side > 0 ? 1 : -1);
         wakeUntil = Math.max(wakeUntil, elapsed + 2.5);
         const blep = pets % 3 === 0;
         if (blep) yomi.blep();
         if (pets % 5 === 0) yomi.wave();
+        hearts(x, y);
+        navigator.vibrate?.(12);
         bubble(pets === 1 ? 'oh! hello' : blep ? 'blep' : words[(pets * 5) % words.length], x, y);
     }
     // the human strokes the cheek nearest to them, from the whiskers back towards the ear
@@ -349,6 +400,22 @@ async function boot() {
         purrs.append(el);
         gsap.fromTo(el, { y: 0, autoAlpha: 0, scale: 0.8 }, { y: -90, autoAlpha: 1, scale: 1, duration: 0.6, ease: 'power2.out' });
         gsap.to(el, { autoAlpha: 0, y: -130, delay: 0.9, duration: 0.6, onComplete: () => el.remove() });
+    }
+
+    // a few hearts that drift up and away from the hand
+    function hearts(x: number, y: number) {
+        if (reduceMotion) return;
+        for (let i = 0; i < 4; i++) {
+            const el = document.createElement('span');
+            el.className = 'heart';
+            el.textContent = '♥';
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            purrs.append(el);
+            const dx = (i - 1.5) * 30 + gsap.utils.random(-10, 10);
+            gsap.fromTo(el, { xPercent: -50, yPercent: -50, scale: 0.3, autoAlpha: 1 }, { x: dx, y: gsap.utils.random(-110, -50), rotation: dx * 0.5, scale: gsap.utils.random(0.8, 1.3), duration: 0.9, ease: 'power2.out' });
+            gsap.to(el, { autoAlpha: 0, delay: 0.55, duration: 0.35, onComplete: () => el.remove() });
+        }
     }
 
     // the house: fairy lights and the pom-pom
@@ -444,14 +511,46 @@ async function boot() {
     ownerBuilt.then(async (od) => {
         const o = new Owner(od);
         o.place(seat.owner, seat.ownerYaw);
-        scene.add(o.root);
+        // compile against the scene's lights before joining it, so she never flashes up behind Yomi
         o.setFade(1);
-        await stage.renderer.compileAsync(o.root, camera).catch(() => {});
+        await stage.renderer.compileAsync(o.root, camera, scene).catch(() => {});
         o.setFade(0);
+        scene.add(o.root);
         pickables.push(...o.hitTargets);
         owner = o;
     }).catch((err) => console.warn('the human could not be built', err));
     let hadPointer = false;
+
+    // cards ease in with their chapter and are gone before they reach the header
+    const cards = chapters.flatMap((chapter) => {
+        const card = chapter.querySelector<HTMLElement>('.card');
+        return card ? [{ chapter, card, low: chapter.id === 'wall', tall: false, k: -1 }] : [];
+    });
+    const measureCards = () => cards.forEach((c) => {
+        c.tall = c.card.offsetHeight > window.innerHeight - 100;
+        c.card.classList.toggle('tall', c.tall);
+    });
+    measureCards();
+    ScrollTrigger.refresh();
+    const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
+    function fadeCards() {
+        const H = window.innerHeight, phone = window.innerWidth <= 760 || window.innerWidth / H <= 0.9;
+        const rects = cards.map((c) => c.chapter.getBoundingClientRect());
+        const tops = cards.map((c) => c.card.getBoundingClientRect().top);
+        cards.forEach((c, i) => {
+            const top = rects[i].top / H, bottom = rects[i].bottom / H;
+            const pinnedLow = phone || c.low;
+            const enter = pinnedLow ? clamp01((0.9 - top) / 0.45) : clamp01((0.75 - top) / 0.4);
+            const leave = pinnedLow ? clamp01((bottom - 0.55) / 0.35) : clamp01((bottom - 0.25) / 0.3);
+            // a card taller than the screen stays readable all the way through
+            const k = c.tall ? 1 : Math.min(enter, leave, clamp01((tops[i] - 44) / 30)); // never over the header
+            if (Math.abs(k - c.k) < 0.002) return;
+            c.k = k;
+            c.card.style.opacity = k.toFixed(3);
+            c.card.style.translate = enter < 1 && !c.tall ? `0 ${((1 - enter) * 28).toFixed(1)}px` : 'none';
+            c.card.classList.toggle('away', k < 0.15);
+        });
+    }
 
     const frame = () => {
         requestAnimationFrame(frame);
@@ -461,8 +560,11 @@ async function boot() {
         sceneTime += sdt;
         if (covered) return;
 
+        if (!reduceMotion) fadeCards();
+
         // where along the tour we are
         const target = forced ?? progress.reduce((s, p, i) => (i === 0 ? s : s + p), 0);
+        if (Math.abs(target - T) > 0.002) pointerDirty = true; // the room moves under a still pointer
         T += (target - T) * (1 - Math.exp(-dt * (reduceMotion ? 12 : 3.6)));
         const aspect = stage.size.width / stage.size.height;
         const list = stops(aspect);
@@ -520,6 +622,7 @@ async function boot() {
                 lastPick = elapsed;
                 const hit = pick(pointer);
                 canvas.classList.toggle('pointer', !!hit);
+                if (matchMedia('(hover: hover)').matches) showTip(hit);
                 wall.setHover(hit?.kind === 'frame' ? hit.frame! : null, hit?.uv);
             }
         } else {
@@ -534,7 +637,7 @@ async function boot() {
         }
         wall.setStep(Math.floor(THREE.MathUtils.clamp(wallPan, 0, 1) * (wall.frames.length + 0.999)));
         // 02: arrive in thermal view, then the real colours develop as you read on
-        yomi.setThermal(ss(T, colourIndex - 0.7, colourIndex - 0.15) * (1 - ss(reading[colourIndex], 0.32, 0.62)));
+        yomi.setThermal(ss(T, colourIndex - 0.7, colourIndex - 0.15) * (1 - ss(reading[colourIndex], 0.46, 0.72)));
         // 03 and 04: Yomi watches the wall, then the telly
         if (Math.abs(T - wallIndex) < 0.6) yomi.focus(wall.centre);
         else if (Math.abs(T - tvIndex) < 0.6) yomi.focus(tv.screen.getWorldPosition(tvScreen));
@@ -542,18 +645,27 @@ async function boot() {
         else yomi.focus(camera.position); // otherwise: big eyes, straight at you
         // 05: the afternoon turns to evening, the lamp comes on, Yomi gets sleepy
         // 06: then night falls, the fairy lights come on and Yomi hops home
-        const dusk = ss(T, lightIndex - 0.7, lightIndex) * THREE.MathUtils.lerp(0.35, 1, ss(reading[lightIndex], 0.24, 0.7));
+        const dusk = ss(T, lightIndex - 0.7, lightIndex) * THREE.MathUtils.lerp(0.85, 1, ss(reading[lightIndex], 0.24, 0.6));
         const night = ss(T, homeIndex - 0.75, homeIndex - 0.1);
-        if (Math.abs(dusk - evening) > 0.003 || Math.abs(night - darkness) > 0.003) {
+        // 07: the lamp is close by, so the two of them sit in evening light rather than deep night
+        const beside = ss(T, homeIndex + 0.3, ownerIndex);
+        // and the evening is already dim when you arrive, so the lamp has something to light
+        const gloom = 0.3 * ss(T, lightIndex - 0.6, lightIndex) + 0.3 * ss(reading[lightIndex], 0.35, 0.7);
+        const dark = Math.max(night, gloom) * (1 - 0.48 * beside);
+        // the AO pass can't see her head tilt (that bend lives in the skin shader) and smudges her cheeks, so it bows out here
+        stage.ao.blendIntensity = 1 - beside;
+        stage.ao.enabled = beside < 0.999;
+        if (Math.abs(dusk - evening) > 0.003 || Math.abs(dark - darkness) > 0.003) {
             evening = dusk;
-            darkness = night;
-            room.setEvening(dusk, night);
-            scene.environmentIntensity = THREE.MathUtils.lerp(0.38, 0.14, night);
+            darkness = dark;
+            room.setEvening(dusk, dark);
+            scene.environmentIntensity = THREE.MathUtils.lerp(0.38, 0.14, dark);
             shelter.setNight(night);
             yomi.matchLights(room.sun, room.hemi, 1.15);
         }
         if (night > 0.5 !== nightLights) {
             nightLights = night > 0.5;
+            document.documentElement.classList.toggle('is-night', nightLights);
             shelter.setLights(nightLights);
             showLights();
         }
@@ -634,6 +746,7 @@ async function boot() {
         lampColA.copy(room.lamp.color).multiplyScalar(Math.max(0, room.lamp.intensity - 6) * 0.12);
         shelter.lantern.getWorldPosition(lampB).add(porchGlow); // the lantern, and the fairy lights' spill in front of the door
         lampColB.copy(shelter.lantern.color).multiplyScalar(shelter.lantern.intensity * 0.5);
+        lampColA.multiplyScalar(1 + 1.6 * beside);
         yomi.setLamp(lampA.lerp(lampB, homeK), lampColA.lerp(lampColB, homeK));
         trail.update(T);
 
@@ -659,7 +772,7 @@ async function boot() {
         gsap.to(z, { autoAlpha: 0, y: -90, x: 30, delay: 1, duration: 1.2, ease: 'sine.in', onComplete: () => z.parentNode?.removeChild(z) });
     }
 
-    window.addEventListener('resize', () => stage.resize());
+    window.addEventListener('resize', () => { stage.resize(); measureCards(); });
     frame();
 }
 
@@ -667,12 +780,12 @@ interface Stop { pos: THREE.Vector3; target: THREE.Vector3; fov: number; shift: 
 
 function buildStops(seat: Seat) {
     const desk: Record<string, { pos: [number, number, number]; target: [number, number, number]; shift: [number, number]; mobile?: number; phone?: [number, number, number] }> = {
-        hero: { pos: [3.1, 2.0, 5.4], target: [0.15, 0.82, 0.1], shift: [0.17, 0.02] },
+        hero: { pos: [3.1, 2.0, 5.4], target: [0.15, 0.82, 0.1], shift: [0.25, 0.0] },
         model: { pos: [-2.7, 1.75, 3.5], target: [0, 0.8, 0], shift: [-0.17, 0], phone: [-2.2, 2.0, 4.0] },
         colour: { pos: [1.05, 1.32, 2.75], target: [0.1, 1.02, 0.25], shift: [0.18, 0] },
         wall: { pos: [0, 3.0, 3.0], target: [0, 3.0, WALL_Z], shift: [0, 0.06], mobile: 0.25 },
         tv: { pos: [-3.0, 2.4, 7.0], target: [1.1, 0.9, 0.45], shift: [0.12, 0] },
-        light: { pos: [-5.4, 4.7, 7.4], target: [0.5, 0.45, -0.6], shift: [-0.16, 0] },
+        light: { pos: [-3.7, 3.1, 8.7], target: [2.0, 1.85, -1.4], shift: [-0.17, 0], mobile: 0.5 },
         home: { pos: [3.9, 3.03, 2.59], target: [-4.68, 1.65, -1.36], shift: [0.15, 0], mobile: 0.85, phone: [1.22, 2.75, 1.36] },
         owner: ownerStop(seat),
     };

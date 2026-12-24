@@ -111,8 +111,8 @@ export function buildWall(textures: THREE.Texture[], labelFont: string): Wall {
         }
 
         // a little museum label underneath
-        const label = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.21), new THREE.MeshStandardMaterial({ map: labelTexture(i, labelFont), roughness: 0.9 }));
-        label.position.set(x, y - PHOTO_H / 2 - 0.4, WALL_Z + 0.012);
+        const label = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.28), new THREE.MeshStandardMaterial({ map: labelTexture(i, labelFont), roughness: 0.9 }));
+        label.position.set(x, y - PHOTO_H / 2 - 0.44, WALL_Z + 0.012);
 
         group.add(hang, label);
         frames.push({ mesh: photo, material, photo: i % textures.length, mode: i, hang, swing: { angle: 0 }, tilt: 0 });
@@ -202,14 +202,19 @@ function labelTexture(i: number, font: string) {
     g.fillStyle = '#f7f3ec';
     g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = '#2a211c';
-    g.font = `500 22px ${font}`;
-    g.fillText(`Nº ${i + 1}`, 28, 46);
-    g.font = `italic 46px "Instrument Serif", Georgia, serif`;
-    g.fillText(EFFECTS[i], 28, 100);
-    g.font = `500 18px ${font}`;
-    g.fillStyle = '#8a7b6e';
-    g.textAlign = 'right';
-    g.fillText('Hover me', 484, 46);
+    g.textBaseline = 'middle';
+    // on phones the label is small, so the title gets all of it
+    const hover = matchMedia('(hover: hover)').matches;
+    const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+    g.font = `italic ${small ? 92 : 74}px "Instrument Serif", Georgia, serif`;
+    if (small) g.textAlign = 'center';
+    g.fillText(EFFECTS[i], small ? 256 : 28, 66);
+    if (!small) {
+        g.font = `500 22px ${font}`;
+        g.fillStyle = '#6c6158';
+        g.textAlign = 'right';
+        g.fillText(hover ? 'Hover me' : `Nº ${i + 1}`, 484, 68);
+    }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;

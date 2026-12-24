@@ -16,6 +16,8 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
     const close = document.getElementById('lb-close') as HTMLButtonElement;
     let current = 0;
     let returnFocus: HTMLElement | null = null;
+    const behind = Array.from(document.querySelectorAll<HTMLElement>('.skip, .top, .story, .album, .footer'));
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     photos.forEach((p, i) => {
         const li = document.createElement('li');
@@ -23,18 +25,20 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
         const link = document.createElement('a');
         link.href = `${base}photos/${p.file}`;
         const im = document.createElement('img');
+        im.sizes = i === 0 || i === 6 ? '50vw' : '(min-width: 1000px) 25vw, 50vw'; // 1 and 7 are the big tiles
+        im.srcset = `${base}photos/sm/${p.file} 540w, ${base}photos/${p.file} 1200w`;
         im.src = `${base}photos/sm/${p.file}`;
         im.alt = `Yomi: ${p.title}. ${p.note}`;
         im.loading = 'lazy';
         im.decoding = 'async';
-        im.width = 720;
-        im.height = 960;
-        im.addEventListener('load', () => { im.removeAttribute('width'); im.removeAttribute('height'); }, { once: true });
+        const shot = document.createElement('span');
+        shot.className = 'shot';
+        shot.append(im);
         const cap = document.createElement('span');
         cap.className = 'cap';
         cap.innerHTML = `<strong></strong><span>${String(i + 1).padStart(2, '0')}</span>`;
         cap.querySelector('strong')!.textContent = p.title;
-        link.append(im, cap);
+        link.append(shot, cap);
         link.addEventListener('click', (e) => {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // new tab, as usual
             e.preventDefault();
@@ -52,9 +56,20 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
         title.textContent = p.title;
         note.textContent = p.note;
         count.textContent = `${current + 1} / ${photos.length}`;
+        if (!calm) img.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+        // have the neighbours ready
+        for (const d of [1, -1]) new Image().src = `${base}photos/${photos[(current + d + photos.length) % photos.length].file}`;
+    };
+    // while a photo is open, the page behind neither scrolls nor takes focus
+    const setBehind = (off: boolean) => {
+        const bar = window.innerWidth - document.documentElement.clientWidth;
+        document.documentElement.classList.toggle('locked', off);
+        document.body.style.paddingRight = off && bar > 0 ? `${bar}px` : '';
+        behind.forEach((el) => { el.inert = off; });
     };
     const hide = () => {
         box.hidden = true;
+        setBehind(false);
         document.removeEventListener('keydown', keys);
         returnFocus?.focus();
     };
@@ -67,11 +82,15 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
     document.getElementById('lb-prev')!.addEventListener('click', () => show(current - 1));
     document.getElementById('lb-next')!.addEventListener('click', () => show(current + 1));
     box.addEventListener('click', (e) => { if (e.target === box) hide(); });
-    let x0 = 0;
-    box.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    let x0 = 0, y0 = 0, pinched = false;
+    box.addEventListener('touchstart', (e) => { pinched = e.touches.length > 1; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
     box.addEventListener('touchend', (e) => {
+        // zooming in, or looking around while zoomed, is not a swipe
+        if (pinched || e.touches.length > 0 || (window.visualViewport?.scale ?? 1) > 1.01) return;
         const dx = e.changedTouches[0].clientX - x0;
-        if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+        const dy = e.changedTouches[0].clientY - y0;
+        if (dy > 90 && dy > Math.abs(dx) * 1.5) hide(); // flick down to close
+        else if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) show(current + (dx < 0 ? 1 : -1));
     });
 
     const lightbox: Lightbox = {
@@ -79,6 +98,7 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
             returnFocus = from ?? (document.activeElement as HTMLElement | null);
             show(i);
             box.hidden = false;
+            setBehind(true);
             document.addEventListener('keydown', keys);
             close.focus();
         },
