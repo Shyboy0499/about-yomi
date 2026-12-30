@@ -34,14 +34,14 @@
     <header class="top">
         <a class="brand" href="#top">Yomi</a>
         <nav class="chapters-nav" id="chapters" aria-label="Chapters">
-            <a href="#model" data-nav="1"><span>01</span> Yomi</a>
-            <a href="#colour" data-nav="2"><span>02</span> Colour</a>
-            <a href="#wall" data-nav="3"><span>03</span> Gallery</a>
-            <a href="#tv" data-nav="4"><span>04</span> TV</a>
-            <a href="#light" data-nav="5"><span>05</span> Evening</a>
-            <a href="#home" data-nav="6"><span>06</span> Home</a>
-            <a href="#owner" data-nav="7"><span>07</span> Beibei</a>
-            <a href="#album" data-nav="8"><span>08</span> Photos</a>
+            <a href="#model" data-nav="1">Yomi</a>
+            <a href="#colour" data-nav="2">Colour</a>
+            <a href="#wall" data-nav="3">Gallery</a>
+            <a href="#tv" data-nav="4">TV</a>
+            <a href="#light" data-nav="5">Evening</a>
+            <a href="#home" data-nav="6">Home</a>
+            <a href="#owner" data-nav="7">Beibei</a>
+            <a href="#album" data-nav="8">Photos</a>
         </nav>
         <div class="top-right">
             <button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="chapters">
@@ -61,6 +61,7 @@
     </header>
 
     <main class="story" id="story">
+        <svg class="leaders" id="leaders" aria-hidden="true"></svg>
         <section class="chapter hero" id="top" data-stop="hero">
             <div class="intro">
                 <h1 class="hero-title" aria-label="Yomi"><span>Y</span><span>o</span><span>m</span><span>i</span></h1>
@@ -71,80 +72,69 @@
 
         <section class="chapter" id="model" data-stop="model">
             <article class="card right">
+                <p class="kicker">Yomi</p>
                 <h2>Cream, with<br>dark points.</h2>
-                <p>A seal-point: cream all over, with dark brown ears, mask, paws and tail, and big blue eyes. <span class="mouse">Move your pointer</span><span class="touch">Drag across the room</span> and Yomi follows it.</p>
-                <div class="controls">
-                    <label class="slider">
-                        <span>Fluff</span>
-                        <input type="range" id="fur" min="0" max="100" value="100">
-                        <span class="ends"><i>Sleek</i><i>Fluffy</i></span>
-                    </label>
-                </div>
+                <p>A seal-point: cream all over, with dark brown ears, mask, paws and tail, and big blue eyes that follow you round the room.</p>
             </article>
         </section>
 
         <section class="chapter" id="colour" data-stop="colour">
             <article class="card left">
+                <p class="kicker">Colour</p>
                 <h2>The colour is a<br>temperature map.</h2>
-                <p>Siamese pigment only forms where the body runs cool, so Yomi’s ears, face, paws and tail come out dark. You arrived in thermal view, blue for cool and yellow for warm; scroll on and the real colours appear. Make the room cold and the points darken.</p>
-                <div class="controls">
-                    <label class="slider temp">
-                        <span>Room temperature</span>
-                        <input type="range" id="cold" min="0" max="100" value="50" aria-valuetext="Mild">
-                        <span class="ends"><i>Warm</i><i>Cold</i></span>
-                    </label>
+                <p>Siamese pigment only forms where the body runs cool, so the ears, face, paws and tail come out dark. The heat camera shows it: blue where Yomi runs cool, yellow where it’s warm.</p>
+                <div class="thermostat">
+                    <div class="dial" id="cold" role="slider" tabindex="0" aria-label="Room temperature" aria-valuemin="8" aria-valuemax="28" aria-valuenow="18">
+                        <span class="dial-face" aria-hidden="true"><span class="dial-value">18°</span></span>
+                    </div>
+                    <p>Turn the room down and the points darken; Yomi fluffs up against the cold.</p>
                 </div>
             </article>
         </section>
 
         <section class="chapter wall-chapter" id="wall" data-stop="wall">
             <article class="card left low">
-                <h2>Yomi on<br>the wall.</h2>
+                <div><p class="kicker">Gallery</p>
+                <h2>Yomi on<br>the wall.</h2></div>
                 <p>Five frames, each in its own style: liquid, rug dots, seal point, mosaic and blue eyes only. Scroll and each frame turns to the next photo, ten in all. <span class="mouse">Hover to play; click</span><span class="touch">Tap one</span> for the original.</p>
             </article>
         </section>
 
         <section class="chapter" id="tv" data-stop="tv">
             <article class="card left">
+                <p class="kicker">TV</p>
                 <h2>Yomi TV.</h2>
                 <p>The only channel worth watching: Yomi, all day, with a little static between shows. Yomi watches along.</p>
-                <div class="controls">
-                    <button class="toggle" id="channel" type="button">Next channel</button>
-                    <p class="now" aria-live="polite">Now showing: <span id="now-showing">The rug is mine</span></p>
-                </div>
+                <p class="now" aria-live="polite">Now showing <span id="now-showing">The rug is mine</span></p>
             </article>
         </section>
 
         <section class="chapter" id="light" data-stop="light">
             <article class="card right">
+                <p class="kicker">Evening</p>
                 <h2>Lamp on,<br>eyes closing.</h2>
-                <p>Scroll on and evening falls. The lamp takes over, the room goes warm and Yomi gets sleepy.</p>
+                <p>Evening falls as you scroll. The lamp takes over, the room goes warm and Yomi gets sleepy.</p>
             </article>
         </section>
 
         <section class="chapter" id="home" data-stop="home">
             <article class="card left">
+                <p class="kicker">Home</p>
                 <h2>A little house<br>for a little cat.</h2>
                 <p>At night Yomi hops home, under a roof strung with fairy lights. A pom-pom hangs by the door. Bat it and see who wakes up.</p>
-                <div class="controls">
-                    <button class="toggle" id="lights" type="button" aria-pressed="false">Fairy lights</button>
-                    <button class="toggle" id="bat" type="button">Bat the pom-pom</button>
-                </div>
             </article>
         </section>
 
         <section class="chapter owner-chapter" id="owner" data-stop="owner">
             <article class="card right">
+                <p class="kicker">Beibei</p>
                 <h2>Beibei, Yomi’s human.</h2>
                 <ul class="booth" aria-label="Photos of Beibei">
                     <li><img src="/owner/owner-1.jpg" width="480" height="640" loading="lazy" decoding="async" alt="Beibei, long brown hair, looking straight into the camera"></li>
                     <li><img src="/owner/owner-2.jpg" width="480" height="640" loading="lazy" decoding="async" alt="Beibei with a fine silver necklace, chin slightly down"></li>
                     <li><img src="/owner/owner-3.jpg" width="480" height="640" loading="lazy" decoding="async" alt="Beibei, rosy cheeks, a soft half smile"></li>
                 </ul>
-                <p>Beibei is 19, streams games and has just brought Yomi home; we used to play together. <span class="needs-gl"><span class="mouse">Click</span><span class="touch">Tap</span> Yomi and she reaches over for a scratch.</span></p>
-                <div class="controls">
-                    <button class="toggle" id="scratch" type="button">Scratch Yomi</button>
-                </div>
+                <p>Beibei is 19, streams games and has just brought Yomi home; we used to play together.</p>
             </article>
         </section>
     </main>
@@ -188,6 +178,7 @@
         <button class="lb-nav lb-next" id="lb-next" type="button" aria-label="Next photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
     </div>
 
+    <div class="lens" id="lens" aria-hidden="true"><span class="lens-label">Heat camera</span><span class="lens-scale"><i>Cool</i><i>Warm</i></span></div>
     <div class="purrs" id="purrs" aria-hidden="true"></div>
     <p class="vh" id="pet-live" aria-live="polite"></p>
     <div class="tip" id="tip" aria-hidden="true"></div>

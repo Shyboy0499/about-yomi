@@ -43,6 +43,8 @@ export class Yomi {
         uTint: { value: new THREE.Color('#2e6f95') },
         uTintAmount: { value: 0 },
         uThermal: { value: 0 },
+        uLens: { value: new THREE.Vector3(0, 0, 0) },
+        uLensOn: { value: 0 },
         uScanY: { value: -10 },
         uScanHalf: { value: 0.16 },
         uScanOn: { value: 0 },
@@ -342,6 +344,12 @@ export class Yomi {
     /** 0..1: show the fur as a thermal camera would see it. */
     setThermal(v: number) {
         this.uniforms.uThermal.value = v;
+    }
+
+    /** The heat camera: inside a circle on screen (drawing-buffer pixels, y up) the fur shows its heat map. */
+    setLens(x: number, y: number, r: number, on: number) {
+        this.uniforms.uLens.value.set(x, y, r);
+        this.uniforms.uLensOn.value = on;
     }
 
     /** Height (in Yomi's own units, 0 = paws) of the scanner band, or null to switch it off. */

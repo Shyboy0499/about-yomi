@@ -39,6 +39,8 @@ export interface Shelter {
     /** the pom-pom (world) and how fast it is swinging (units per second) */
     toyPosition: THREE.Vector3;
     toySpeed: number;
+    /** a point on the string of fairy lights (world), for the switch that sits on it */
+    lightsAt: THREE.Vector3;
     lightsOn: boolean;
     stats: { shingles: number; bulbs: number };
     /** 0 = day … 1 = night: the windows and lantern glow */
@@ -368,6 +370,7 @@ export function buildShelter(): Shelter {
     };
     const local = new THREE.Vector3();
     const toyWorld = new THREE.Vector3();
+    const lightsWorld = new THREE.Vector3();
     const inv = new THREE.Quaternion();
 
     let lightsOn = false;
@@ -385,6 +388,7 @@ export function buildShelter(): Shelter {
         toy,
         toyPosition: toyWorld,
         toySpeed: 0,
+        lightsAt: lightsWorld,
         get lightsOn() { return lightsOn; },
         set lightsOn(v) { shelter.setLights(v); },
         stats: { shingles: placements.length, bulbs: BULBS },
@@ -431,6 +435,7 @@ export function buildShelter(): Shelter {
             toy.rotation.x = -Math.atan2(d.z, -d.y);
             shelter.toySpeed = speed;
             group.localToWorld(toyWorld.copy(toy.position));
+            group.localToWorld(stringCurve.getPoint(0.2, lightsWorld));
 
             // the fairy lights glow steadily
             const g = haloGlow.array as Float32Array;

@@ -15,6 +15,8 @@ uniform vec3 uGround;
 uniform vec3 uTint;
 uniform float uTintAmount;
 uniform float uThermal;
+uniform vec3 uLens;    // the heat camera's lens on screen: centre and radius, in drawing-buffer pixels
+uniform float uLensOn;
 uniform float uScanY;
 uniform float uScanHalf;
 uniform float uScanOn;
@@ -111,7 +113,8 @@ void main() {
 
     // thermal view: the heat map that decides where the points go
     vec3 heat = thermal(clamp(vWarm + (n - 0.5) * 0.06, 0.0, 1.0)) * (0.72 + 0.28 * diff);
-    lit = mix(lit, heat, uThermal);
+    float lens = uLensOn * (1.0 - smoothstep(uLens.z - 1.5, uLens.z, length(gl_FragCoord.xy - uLens.xy)));
+    lit = mix(lit, heat, max(uThermal, lens));
 
     // scanner: a cool tint inside the band and a bright line at each edge
     lit = mix(lit, lit * 0.3 + uTint * 0.22, band * 0.9);

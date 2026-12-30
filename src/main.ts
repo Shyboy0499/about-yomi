@@ -26,6 +26,8 @@ import { photos, TV_SEGMENT, MUSIC } from './content';
 import { createMusic } from './audio/music';
 import { buildAlbum } from './ui/album';
 import { buildNav } from './ui/nav';
+import { buildSpots, type Circle } from './ui/spots';
+import { buildDial } from './ui/dial';
 
 gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 (THREE.ShaderChunk as unknown as Record<string, string>).yomi_noise = noiseGlsl;
@@ -253,6 +255,7 @@ async function boot() {
 
     // 4. pointer: gaze, hover and clicks
     const pointer = new THREE.Vector2(0, 0);
+    let lensAt: { x: number; y: number } | null = null; // where the heat camera was last pointed (CSS px)
     const parallax = new THREE.Vector2(0, 0);
     let pointerInside = false;
     let pointerDirty = false;
@@ -282,6 +285,7 @@ async function boot() {
 
     canvas.addEventListener('pointermove', (e) => {
         toNdc(e, pointer);
+        lensAt = { x: e.clientX, y: e.clientY };
         pointerInside = true;
         pointerDirty = true;
         if (e.pointerType === 'mouse') moveTip(e.clientX, e.clientY);
@@ -292,6 +296,7 @@ async function boot() {
     let stroke: { x: number; y: number; travel: number } | null = null;
     let stroked = false; // the click that ends a stroke is not another scratch
     canvas.addEventListener('pointerdown', (e) => {
+        lensAt = { x: e.clientX, y: e.clientY };
         stroked = false;
         stroke = e.button === 0 && pick(toNdc(e, new THREE.Vector2()))?.kind === 'cat' ? { x: e.clientX, y: e.clientY, travel: 0 } : null;
     });
@@ -317,11 +322,11 @@ async function boot() {
         tip.style.transform = `translate(${x + (flip ? -16 : 16)}px, ${y + 18}px)${flip ? ' translateX(-100%)' : ''}`;
     };
     const showTip = (hit: Hit) => {
-        const text = !hit ? '' : { cat: 'Scratch Yomi', owner: 'Scratch Yomi', frame: 'See the photo', tv: 'Next channel', toy: 'Bat it', house: shelter.lightsOn ? 'Lights off' : 'Lights on' }[hit.kind];
+        const text = !hit ? '' : { cat: 'Give Yomi a scratch', owner: 'A scratch, please', frame: 'See the photo', tv: 'Change the channel', toy: 'Bat the pom-pom', house: shelter.lightsOn ? 'Lights off' : 'Lights on' }[hit.kind];
         if (text) tip.textContent = text;
         tip.classList.toggle('on', !!text);
     };
-    canvas.addEventListener('pointerleave', () => { pointerInside = false; wall.setHover(null); showTip(null); canvas.classList.remove('pointer'); });
+    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') lensAt = null; pointerInside = false; wall.setHover(null); showTip(null); canvas.classList.remove('pointer'); });
     canvas.addEventListener('click', (e) => {
         if (stroked) { stroked = false; return; }
         const ndc = toNdc(e, new THREE.Vector2());
@@ -389,7 +394,6 @@ async function boot() {
         yomi.root.localToWorld(headScreen.set(0, 1.5, 0.3)).project(camera);
         pet((headScreen.x * 0.5 + 0.5) * window.innerWidth, (-headScreen.y * 0.5 + 0.5) * window.innerHeight, headScreen.x);
     };
-    $('#scratch').addEventListener('click', scratchHere);
 
     function bubble(text: string, x: number, y: number) {
         const el = document.createElement('span');
@@ -419,31 +423,19 @@ async function boot() {
     }
 
     // the house: fairy lights and the pom-pom
-    const lightsButton = $<HTMLButtonElement>('#lights');
-    const showLights = () => lightsButton.setAttribute('aria-pressed', String(shelter.lightsOn));
-    const toggleLights = () => { shelter.setLights(!shelter.lightsOn); showLights(); };
-    lightsButton.addEventListener('click', toggleLights);
+    const toggleLights = () => shelter.setLights(!shelter.lightsOn);
     const batToy = (side = Math.random() < 0.5 ? -1 : 1) => {
         const push = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(side * 2.6);
         shelter.bat(push.add(new THREE.Vector3(0, 0.5, 0)));
     };
-    $('#bat').addEventListener('click', () => batToy());
 
     const nowShowing = $('#now-showing');
     tv.onChannel = (n) => { nowShowing.textContent = photos[n].title; };
     const nextChannel = () => { tv.next(); gsap.delayedCall(0.5, () => yomi.tilt()); };
 
-    // 5. controls in the cards
-    const fur = $<HTMLInputElement>('#fur');
-    fur.addEventListener('input', () => yomi.setFur(Number(fur.value) / 100));
-    const cold = $<HTMLInputElement>('#cold');
-    cold.addEventListener('input', () => {
-        const v = Number(cold.value) / 100;
-        cold.setAttribute('aria-valuetext', v < 0.33 ? 'Warm' : v > 0.66 ? 'Cold' : 'Mild');
-        yomi.setCold(v);
-    });
+    // 5. the thermostat in the colour chapter
+    buildDial($('#cold'), (v) => yomi.setCold(v), 0.5);
     yomi.setCold(0.5);
-    $('#channel').addEventListener('click', nextChannel);
 
     // 6. intro
     loader.hide();
@@ -520,6 +512,71 @@ async function boot() {
         owner = o;
     }).catch((err) => console.warn('the human could not be built', err));
     let hadPointer = false;
+
+    // touch points on the things you can play with, each a button, with a line back to its caption
+    const section = (id: string) => document.getElementById(id)!;
+    const touchPoints = buildSpots([
+        { section: section('model'), index: ids.indexOf('model'), label: 'Give Yomi a scratch', line: true,
+            at: (out) => yomi.headPoint(0, 1.38, 0.18, out), act: scratchHere },
+        { section: section('tv'), index: tvIndex, label: 'Change the channel', line: true,
+            at: (out) => tv.screen.getWorldPosition(out), act: nextChannel },
+        { section: section('light'), index: lightIndex, label: '', line: true,
+            at: (out) => room.lamp.getWorldPosition(out) },
+        { section: section('home'), index: homeIndex, label: () => (shelter.lightsOn ? 'Lights off' : 'Lights on'), line: true,
+            at: (out) => out.copy(shelter.lightsAt), act: toggleLights, pressed: () => shelter.lightsOn },
+        { section: section('home'), index: homeIndex, label: 'Bat the pom-pom',
+            at: (out) => out.copy(shelter.toyPosition), act: () => batToy() },
+        { section: section('owner'), index: ownerIndex, label: 'A scratch, please', line: true,
+            at: (out) => yomi.headPoint(0, 1.38, 0.18, out), act: scratchHere,
+            ready: () => !!owner && owner.fade > 0.9 && at === BESIDE && !hopping },
+    ], document.getElementById('leaders') as unknown as SVGSVGElement);
+
+    // the patches of screen the caption lines keep off: Yomi's head and body, and Beibei once she is there
+    const clearAt = new THREE.Vector3(), clearEdge = new THREE.Vector3();
+    const clear: Circle[] = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, r: 0 }));
+    const onScreen = (p: THREE.Vector3, radius: number, out: Circle) => {
+        const dist = camera.position.distanceTo(p);
+        clearEdge.copy(p).project(camera);
+        out.x = (clearEdge.x * 0.5 + 0.5) * stage.size.width;
+        out.y = (-clearEdge.y * 0.5 + 0.5) * stage.size.height;
+        out.r = clearEdge.z > 1 ? 0 : (radius / dist / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * stage.size.height * 0.5;
+    };
+    function keepClear() {
+        onScreen(yomi.headPoint(0, 1.0, 0.1, clearAt), 0.5, clear[0]);
+        onScreen(yomi.root.localToWorld(clearAt.set(0, 0.5, 0)), 0.55, clear[1]);
+        const her = !!owner && owner.fade > 0.5;
+        if (her) onScreen(owner!.facePoint(clearAt), 0.7, clear[2]); else clear[2].r = 0;
+        if (her) onScreen(owner!.root.localToWorld(clearAt.set(0, 0.24, 0)), 0.8, clear[3]); else clear[3].r = 0; // her toy units, scaled up
+        return clear;
+    }
+
+    // the heat camera: a lens that rests on Yomi's face and follows the pointer (or a tap)
+    const lensEl = $('#lens');
+    const lens = { x: 0, y: 0, placed: false, shown: -1 };
+    const lensRest = new THREE.Vector3();
+    function updateLens(dt: number) {
+        const near = THREE.MathUtils.clamp(1 - (Math.abs(T - colourIndex) - 0.1) / 0.3, 0, 1);
+        const k = near * near * (3 - 2 * near);
+        if (k < 0.01) {
+            // put away: next time it comes out on Yomi's face, not wherever the last tap was
+            if (lens.shown !== 0) { lens.shown = 0; lensEl.style.opacity = '0'; yomi.setLens(0, 0, 0, 0); lens.placed = false; lensAt = null; }
+            return;
+        }
+        const W = stage.size.width, H = stage.size.height;
+        yomi.headPoint(0, 1.0, 0.3, lensRest).project(camera);
+        const tx = lensAt ? lensAt.x : (lensRest.x * 0.5 + 0.5) * W;
+        const ty = lensAt ? lensAt.y : (-lensRest.y * 0.5 + 0.5) * H;
+        if (!lens.placed) { lens.x = tx; lens.y = ty; lens.placed = true; }
+        const f = reduceMotion ? 1 : 1 - Math.exp(-dt * 16);
+        lens.x += (tx - lens.x) * f;
+        lens.y += (ty - lens.y) * f;
+        const R = Math.round(Math.min(W, H) * (W <= 760 ? 0.21 : 0.15));
+        lensEl.style.setProperty('--r', `${R}px`);
+        lensEl.style.transform = `translate3d(${(lens.x - R).toFixed(1)}px, ${(lens.y - R).toFixed(1)}px, 0)`;
+        if (Math.abs(k - lens.shown) > 0.01) { lens.shown = k; lensEl.style.opacity = k.toFixed(3); }
+        const sx = canvas.width / canvas.clientWidth, sy = canvas.height / canvas.clientHeight;
+        yomi.setLens(lens.x * sx, canvas.height - lens.y * sy, R * sx, k);
+    }
 
     // cards ease in with their chapter and are gone before they reach the header
     const cards = chapters.flatMap((chapter) => {
@@ -636,8 +693,8 @@ async function boot() {
             lastActive = active;
         }
         wall.setStep(Math.floor(THREE.MathUtils.clamp(wallPan, 0, 1) * (wall.frames.length + 0.999)));
-        // 02: arrive in thermal view, then the real colours develop as you read on
-        yomi.setThermal(ss(T, colourIndex - 0.7, colourIndex - 0.15) * (1 - ss(reading[colourIndex], 0.46, 0.72)));
+        // 02: the heat camera, a lens over Yomi that shows the heat map underneath the colour
+        updateLens(dt);
         // 03 and 04: Yomi watches the wall, then the telly
         if (Math.abs(T - wallIndex) < 0.6) yomi.focus(wall.centre);
         else if (Math.abs(T - tvIndex) < 0.6) yomi.focus(tv.screen.getWorldPosition(tvScreen));
@@ -667,7 +724,6 @@ async function boot() {
             nightLights = night > 0.5;
             document.documentElement.classList.toggle('is-night', nightLights);
             shelter.setLights(nightLights);
-            showLights();
         }
 
         // 06 and 07: home to the house at night, then out to sit beside the human
@@ -756,6 +812,8 @@ async function boot() {
         wall.update(sceneTime);
         tv.update(sceneTime);
         shelter.update(dt, sceneTime, camera, stage.size.height * quality.dpr);
+        camera.updateMatrixWorld();
+        touchPoints.update(T, camera, stage.size.width, stage.size.height, keepClear());
         stage.render();
     };
     // a sleepy "z" drifting up from Yomi's head
