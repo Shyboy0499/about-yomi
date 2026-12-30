@@ -246,8 +246,9 @@ async function boot() {
 
     const stops = buildStops(seat);
     let forced = params.has('stop') ? Number(params.get('stop')) : null;
+    let camOverride: { pos: THREE.Vector3; target: THREE.Vector3; fov: number } | null = null; // close-ups for screenshots
     if (forced !== null) {
-        Object.assign(window, { yomiStop: (n: number) => { forced = n; }, yomi, camera, shelter, gsap, stage, ownerRef: () => owner }); // debug hooks for screenshots
+        Object.assign(window, { yomiStop: (n: number) => { forced = n; }, yomiCam: (p: number[] | null, t: number[], f = 30) => { camOverride = p ? { pos: new THREE.Vector3(...p), target: new THREE.Vector3(...t), fov: f } : null; }, yomi, camera, shelter, gsap, stage, ownerRef: () => owner }); // debug hooks for screenshots
         gsap.ticker.lagSmoothing(0); // keep animations in real time even in a slow software renderer
     }
     let T = forced ?? 0;
@@ -634,7 +635,7 @@ async function boot() {
         camPos.lerpVectors(a, b, e);
         camPos.y += Math.sin(Math.PI * e) * 0.35;
         camTarget.lerpVectors(ta, tb, e);
-        const fov = THREE.MathUtils.lerp(list[i0].fov, list[i1].fov, e);
+        let fov = THREE.MathUtils.lerp(list[i0].fov, list[i1].fov, e);
         const shiftX = THREE.MathUtils.lerp(list[i0].shift[0], list[i1].shift[0], e);
         const shiftY = THREE.MathUtils.lerp(list[i0].shift[1], list[i1].shift[1], e);
 
@@ -658,6 +659,7 @@ async function boot() {
             camPos.addScaledVector(right, parallax.x * 0.18 + Math.sin(sceneTime * 0.3) * 0.05);
             camPos.addScaledVector(up, parallax.y * 0.1 + Math.sin(sceneTime * 0.23) * 0.03);
         }
+        if (camOverride) { camPos.copy(camOverride.pos); camTarget.copy(camOverride.target); fov = camOverride.fov; }
         camera.position.copy(camPos);
         camera.lookAt(camTarget);
         if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }

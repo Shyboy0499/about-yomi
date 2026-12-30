@@ -108,6 +108,7 @@ export class Owner {
         const weights = new Float32Array(byName.face.position.length / 3);
         for (let i = 0; i < weights.length; i++) weights[i] = smooth(-0.2, -0.1, byName.face.position[i * 3 + 1]);
         faceGeo.setAttribute('aHead', new THREE.BufferAttribute(weights, 1));
+        faceGeo.setAttribute('aHairAO', new THREE.BufferAttribute(byName.face.fur, 1));
         this.headRest.add(new THREE.Mesh(faceGeo, faceSkin));
 
         // torso and bodice lean; legs and skirt stay on the cushion
@@ -148,11 +149,12 @@ export class Owner {
         const pAt = onSurface(torso, new THREE.Vector3(0, 0.273, 0.06), 0.0032);
         pendant.position.copy(pAt);
         pendant.lookAt(this.tmp.copy(pAt).add(gradient(torso, pAt)));
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.0135, 0.0135, 0.0028), silver);
-        const stone = new THREE.Mesh(new THREE.BoxGeometry(0.0102, 0.0102, 0.0036), gem);
-        stone.position.z = 0.0012;
-        const bail = new THREE.Mesh(new THREE.TorusGeometry(0.0022, 0.0007, 6, 12), silver);
-        bail.position.y = 0.0085;
+        // a little blue heart set in silver
+        const frame = new THREE.Mesh(heartGeometry(0.0066, 0.0016), silver);
+        const stone = new THREE.Mesh(heartGeometry(0.0051, 0.0022), gem);
+        stone.position.set(0, -0.0002, 0.0011);
+        const bail = new THREE.Mesh(new THREE.TorusGeometry(0.0021, 0.0007, 6, 12), silver);
+        bail.position.y = 0.0071;
         pendant.add(frame, stone, bail);
         this.content.add(pendant);
         // a little white bow where the bodice dips in the middle
@@ -621,6 +623,20 @@ function noFireflies<M extends THREE.Material>(m: M) {
     return m;
 }
 
+/** A small bevelled heart, `size` from its middle to the tip, `depth` thick, centred on the origin. */
+function heartGeometry(size: number, depth: number) {
+    const h = new THREE.Shape();
+    h.moveTo(0, -1);
+    h.bezierCurveTo(-0.3, -0.62, -1.08, -0.2, -1, 0.38);
+    h.bezierCurveTo(-0.92, 0.98, -0.2, 1.06, 0, 0.56);
+    h.bezierCurveTo(0.2, 1.06, 0.92, 0.98, 1, 0.38);
+    h.bezierCurveTo(1.08, -0.2, 0.3, -0.62, 0, -1);
+    const geo = new THREE.ExtrudeGeometry(h, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.22, bevelSize: 0.16, bevelSegments: 4, curveSegments: 18 });
+    geo.center();
+    geo.scale(size, size, depth / 0.64);
+    return geo;
+}
+
 function gemMaterial(color: string) {
     return noFireflies(new THREE.MeshPhysicalMaterial({
         color, roughness: 0.12, clearcoat: 0.7, clearcoatRoughness: 0.04, specularIntensity: 0.7, ior: 1.9,
@@ -780,10 +796,13 @@ function skinMaterial(o: { head?: { value: THREE.Matrix4 }; face?: FaceUniforms 
             vec3 irradiance = clamp( ( vec3( wrapNL ) + wrapW ) / ( 1.0 + wrapW ), 0.0, 1.0 ) * directLight.color;`));
         if (o.face) {
             Object.assign(sh.uniforms, o.face);
-            sh.vertexShader = 'varying vec3 vFaceP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFaceP = position;');
+            sh.vertexShader = 'attribute float aHairAO;\nvarying vec3 vFaceP;\nvarying float vHairAO;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFaceP = position;\nvHairAO = aHairAO;');
             frag = frag
-                .replace('#include <common>', '#include <common>\nvarying vec3 vFaceP;\n' + FACE_PAINT)
-                .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = paintFace( vFaceP, diffuseColor.rgb );')
+                .replace('#include <common>', '#include <common>\nvarying vec3 vFaceP;\nvarying float vHairAO;\n' + FACE_PAINT)
+                .replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb = paintFace( vFaceP, diffuseColor.rgb );
+// the soft, warm shadow the hair throws on the skin (the painted eyes stay clear)
+diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.8, 0.68, 0.68 ), vHairAO * vHairAO * ( 1.0 - faceEye ) );`)
                 .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.2, faceEye );')
                 .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3( faceGlint * 0.35 );')
                 .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat = faceEye;');
@@ -815,21 +834,25 @@ function hairMaterial(headM: { value: THREE.Matrix4 }) {
         sh.vertexShader = `attribute vec3 hairT;
 attribute float hairS;
 attribute float hairHang;
+attribute float hairTip;
 attribute float aHead;
 uniform mat4 uHeadM;
 varying vec3 vHairT;
 varying float vHairS;
 varying float vHairHang;
+varying float vHairTip;
 ` + sh.vertexShader
             .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nobjectNormal = normalize( mix( objectNormal, mat3( uHeadM ) * objectNormal, aHead ) );')
             .replace('#include <skinning_vertex>', `#include <skinning_vertex>
 transformed = mix( transformed, ( uHeadM * vec4( transformed, 1.0 ) ).xyz, aHead );
 vHairT = normalize( ( modelViewMatrix * vec4( normalize( mix( hairT, mat3( uHeadM ) * hairT, aHead ) ), 0.0 ) ).xyz );
 vHairS = hairS;
-vHairHang = hairHang;`);
+vHairHang = hairHang;
+vHairTip = hairTip;`);
         sh.fragmentShader = `varying vec3 vHairT;
 varying float vHairS;
 varying float vHairHang;
+varying float vHairTip;
 float hairShift;
 float hairStrand;
 float hairH( float n ) { return fract( sin( n * 12.9898 ) * 43758.5453 ); }
@@ -843,24 +866,30 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
     vec3 Hv = normalize( directLight.direction + geometryViewDir );
     float d1 = dot( normalize( T + geometryNormal * ( hairShift - 0.04 ) ), Hv );
     float d2 = dot( normalize( T + geometryNormal * ( hairShift + 0.2 ) ), Hv );
-    float ring = pow( sqrt( max( 0.0, 1.0 - d1 * d1 ) ), 90.0 );
-    float soft = pow( sqrt( max( 0.0, 1.0 - d2 * d2 ) ), 18.0 );
+    float ring = pow( sqrt( max( 0.0, 1.0 - d1 * d1 ) ), 70.0 );
+    float soft = pow( sqrt( max( 0.0, 1.0 - d2 * d2 ) ), 14.0 );
     float vis = smoothstep( -0.2, 0.4, NL );
-    // the ring belongs on the crown; down the wavy locks it would break into patches
-    float crown = 1.0 - 0.85 * vHairHang;
-    reflectedLight.directSpecular += directLight.color * vis * ( smoothstep( 0.2, 0.8, ring ) * 0.3 * hairStrand * crown + soft * 0.05 * material.diffuseColor );
+    // the ring belongs on the crown; down the locks it would break into patches
+    float crown = 1.0 - 0.8 * vHairHang;
+    vec3 shine = mix( vec3( 1.0 ), ${glc(COLORS.hairLight)}, 0.45 );
+    reflectedLight.directSpecular += directLight.color * vis * ( smoothstep( 0.45, 0.95, ring ) * 0.26 * hairStrand * crown * shine + soft * 0.07 * material.diffuseColor );
+    // a soft rim of light round the edges, like light through the ends of real hair
+    float rim = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 4.0 );
+    reflectedLight.directDiffuse += directLight.color * rim * smoothstep( -0.4, 0.3, NL ) * 0.12 * material.diffuseColor;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Hair`)
             .replace('#include <color_fragment>', `#include <color_fragment>
 {
-    // strands across the hair, faded out where they would be finer than a pixel
-    float s1 = vHairS * 240.0, s2 = vHairS * 820.0 + 5.0;
+    // a little deeper at the roots
+    diffuseColor.rgb *= mix( 0.84, 1.03, vHairTip );
+    // broad locks and fine strands across the hair, faded out where they would be finer than a pixel
+    float s1 = vHairS * 90.0, s2 = vHairS * 520.0 + 5.0;
     float n1 = mix( 0.5, hairN( s1 ), 1.0 - smoothstep( 0.3, 0.8, fwidth( s1 ) ) );
     float n2 = mix( 0.5, hairN( s2 ), 1.0 - smoothstep( 0.3, 0.8, fwidth( s2 ) ) );
-    diffuseColor.rgb *= 0.94 + 0.08 * n1 + 0.05 * n2;
-    hairStrand = 0.4 + 0.9 * n2 * ( 0.55 + 0.45 * n1 );
-    hairShift = ( n1 - 0.5 ) * 0.14;
+    diffuseColor.rgb *= 0.96 + 0.06 * n1 + 0.03 * n2;
+    hairStrand = 0.75 + 0.35 * n2 * ( 0.6 + 0.4 * n1 );
+    hairShift = ( n1 - 0.5 ) * 0.04; // only a little, or the ring breaks up into blotches
 }`)
             .replace('#include <opaque_fragment>', CLAMP);
     };
@@ -905,7 +934,7 @@ function paint(geo: THREE.BufferGeometry, m: MeshData, fn: (c: THREE.Color, warm
 function hairGeometry(m: MeshData) {
     const geo = geometryOf(m);
     const n = m.position.length / 3;
-    const tan = new Float32Array(n * 3), across = new Float32Array(n), hangs = new Float32Array(n), follow = new Float32Array(n);
+    const tan = new Float32Array(n * 3), across = new Float32Array(n), hangs = new Float32Array(n), follow = new Float32Array(n), tips = new Float32Array(n);
     const t = new THREE.Vector3(), nn = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
         const x = m.position[i * 3], y = m.position[i * 3 + 1], z = m.position[i * 3 + 2];
@@ -918,13 +947,17 @@ function hairGeometry(m: MeshData) {
         if (t.lengthSq() < 1e-8) t.set(0, -1, 0);
         t.normalize();
         tan[i * 3] = t.x; tan[i * 3 + 1] = t.y; tan[i * 3 + 2] = t.z;
-        across[i] = hz + (x - hz) * hang;
+        across[i] = hz + (x + 0.6 * z - hz) * hang;
         hangs[i] = hang;
-        follow[i] = smooth(H.y - 0.2, H.y - 0.09, y);
+        tips[i] = smooth(H.y + 0.03, 0.2, y);
+        // the locks that frame the face turn with it exactly as the face does, so they never cut into the cheek
+        const framing = smooth(0.02, 0.045, hz) * smooth(-0.17, -0.14, hy);
+        follow[i] = smooth(H.y - 0.2, H.y - 0.09, y) * (1 - framing) + smooth(-0.2, -0.1, hy) * framing;
     }
     geo.setAttribute('hairT', new THREE.BufferAttribute(tan, 3));
     geo.setAttribute('hairS', new THREE.BufferAttribute(across, 1));
     geo.setAttribute('hairHang', new THREE.BufferAttribute(hangs, 1));
+    geo.setAttribute('hairTip', new THREE.BufferAttribute(tips, 1));
     geo.setAttribute('aHead', new THREE.BufferAttribute(follow, 1));
     return geo;
 }

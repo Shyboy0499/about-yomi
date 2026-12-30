@@ -69,6 +69,53 @@ function flatCone(a: V3, b: V3, r1: number, r2: number, squash: number): Fn {
     return (x, y, z) => f(x, y, zm + (z - zm) * squash) / squash;
 }
 
+/** A round cone flattened along the unit direction `n` about its own middle: a lock that lies against a surface. */
+function flatAlong(a: V3, b: V3, r1: number, r2: number, n: V3, squash: number): Fn {
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const press = (p: V3, k: number): V3 => {
+        const t = ((p[0] - m[0]) * n[0] + (p[1] - m[1]) * n[1] + (p[2] - m[2]) * n[2]) * (k - 1);
+        return [p[0] + n[0] * t, p[1] + n[1] * t, p[2] + n[2] * t];
+    };
+    const f = roundCone(press(a, squash), press(b, squash), r1, r2).d; // the ends, in the stretched space
+    return (x, y, z) => {
+        const t = ((x - m[0]) * n[0] + (y - m[1]) * n[1] + (z - m[2]) * n[2]) * (squash - 1);
+        return f(x + n[0] * t, y + n[1] * t, z + n[2] * t) / squash;
+    };
+}
+
+/** The way out of a field at p. */
+function outward(sdf: Fn, p: V3): V3 {
+    const e = 0.0005;
+    const g: V3 = [
+        sdf(p[0] + e, p[1], p[2]) - sdf(p[0] - e, p[1], p[2]),
+        sdf(p[0], p[1] + e, p[2]) - sdf(p[0], p[1] - e, p[2]),
+        sdf(p[0], p[1], p[2] + e) - sdf(p[0], p[1], p[2] - e),
+    ];
+    const l = Math.hypot(g[0], g[1], g[2]) || 1;
+    return [g[0] / l, g[1] / l, g[2] / l];
+}
+
+/** Move p along the field's gradient until it sits `gap` outside the surface. */
+function standOff(sdf: Fn, p: V3, gap: number): V3 {
+    const q: V3 = [p[0], p[1], p[2]];
+    for (let i = 0; i < 24; i++) {
+        const d = sdf(q[0], q[1], q[2]) - gap;
+        if (Math.abs(d) < 1e-5) break;
+        const g = outward(sdf, q);
+        q[0] -= g[0] * d; q[1] -= g[1] * d; q[2] -= g[2] * d;
+    }
+    return q;
+}
+
+/** A chain of segments blended into one lock. */
+function lockOf(segs: Fn[], k: number): Fn {
+    return (x, y, z) => {
+        let d = segs[0](x, y, z);
+        for (let i = 1; i < segs.length; i++) d = smin(d, segs[i](x, y, z), k);
+        return d;
+    };
+}
+
 function finish(name: string, sdf: Fn, min: V3, max: V3, cell: number, partCount: number,
     paint?: (x: number, y: number, z: number, out: Attributes) => void): Group {
     return {
@@ -134,7 +181,12 @@ export function faceFront(x: number, y: number) {
 
 function faceGroup(cell: number): Group {
     const { sdf, partCount } = faceParts();
-    return finish('face', sdf, [-0.16, -0.215, -0.15], [0.16, 0.155, 0.15], cell, partCount);
+    const hair = hairField();
+    return finish('face', sdf, [-0.16, -0.215, -0.15], [0.16, 0.155, 0.15], cell, partCount, (x, y, z, out) => {
+        // how close the hair comes: the face takes no shadow maps, so the soft shadow under the
+        // fringe and the sidelocks is painted in from this
+        out.fur = 1 - smoothstep(0.0, 0.032, hair(x + H[0], y + H[1], z + H[2]));
+    });
 }
 
 // --- the body: a small torso and shoulders, kneeling legs ------------------------------------
@@ -298,27 +350,66 @@ function hairlineY(a: number) {
     return HAIRLINE[HAIRLINE.length - 1][1];
 }
 
-export function hairField(): Fn {
-    // the cap and the hair down the back, head space
-    const capL = ellipsoid(-0.004, 0.024, -0.008, 0.151, 0.146, 0.149);
-    const capR = ellipsoid(0.004, 0.024, -0.008, 0.151, 0.146, 0.149);
-    const back = flatCone([0, -0.03, -0.065], [0, -0.27, -0.078], 0.128, 0.1, 1.5);
-    // two long locks that come forward over the shoulders, model space
-    const lock = (s: number) => {
-        const p: V3[] = [[s * 0.108, 0.455, -0.045], [s * 0.103, 0.375, -0.012], [s * 0.088, 0.305, 0.028], [s * 0.074, 0.225, 0.045], [s * 0.066, 0.165, 0.05]];
-        const r = [0.03, 0.032, 0.03, 0.025, 0.01];
-        const segs = [0, 1, 2, 3].map((i) => flatCone(p[i], p[i + 1], r[i], r[i + 1], 1.7));
-        return (x: number, y: number, z: number) => {
-            let d = segs[0](x, y, z);
-            for (let i = 1; i < 4; i++) d = smin(d, segs[i](x, y, z), 0.012);
-            return d;
+/**
+ * The locks that frame her face, head space: from under the cap at the temple they hang
+ * almost straight down beside each cheek, in front of the ear, to just below the jaw,
+ * where they turn in a little. Flat and broad, like a toy's sculpted sidelocks; pushed
+ * out wherever they would sink into the cheek.
+ */
+function faceLockPath(face: Fn, s: number) {
+    // a smooth arc that clears the cheek at its widest
+    const guide: V3[] = [[0.09, 0.07, 0.088], [0.119, 0.023, 0.075], [0.133, -0.035, 0.06], [0.13, -0.09, 0.05], [0.12, -0.138, 0.05]];
+    const r = [0.02, 0.022, 0.021, 0.017, 0.009];
+    const p = guide.map((g, i): V3 => {
+        const q: V3 = [s * g[0], g[1], g[2]];
+        // the first point is tucked down against the skull, so the lock grows out from under the cap
+        if (i === 0) return standOff(face, q, 0.004);
+        const gap = r[i] * 0.42;
+        return face(q[0], q[1], q[2]) < gap ? standOff(face, q, gap) : q;
+    });
+    return { p, r };
+}
+
+function faceLocks(face: Fn): Fn[] {
+    return [-1, 1].map((s) => {
+        const { p, r } = faceLockPath(face, s);
+        // one way across for the whole lock, so it stays one smooth ribbon: out of the cheek beside it
+        const n = outward(face, [s * 0.112, -0.05, 0.05]);
+        const flat = Math.hypot(n[0], n[2]) || 1;
+        const across: V3 = [n[0] / flat, 0, n[2] / flat];
+        return lockOf([0, 1, 2, 3].map((i) => flatAlong(p[i], p[i + 1], r[i], r[i + 1], across, 1.7)), 0.008);
+    });
+}
+
+/**
+ * The long hair that comes forward over each shoulder, model space: two strands side by
+ * side, the outer one a little shorter, both tapering to a point that turns in.
+ */
+function shoulderLocks(): Fn[] {
+    return [-1, 1].map((s) => {
+        const strand = (dx: number, scale: number, len: number) => {
+            const p: V3[] = [[0.108, 0.455, -0.045], [0.103, 0.375, -0.012], [0.09, 0.305, 0.026], [0.079, 0.235, 0.044], [0.071, 0.19, 0.05], [0.064, 0.165, 0.053]]
+                .map(([x, y, z], i) => [s * (x + dx * (0.4 + 0.6 * Math.min(1, i / 2)) - (i >= 4 ? 0.004 * (i - 3) : 0)), y + (1 - len) * Math.max(0, i - 2) * 0.05, z]);
+            const r = [0.022, 0.022, 0.021, 0.018, 0.012, 0.005].map((v) => v * scale);
+            return [0, 1, 2, 3, 4].map((i) => flatCone(p[i], p[i + 1], r[i], r[i + 1], 1.55));
         };
-    };
-    const locks = [lock(-1), lock(1)];
-    const face = inModel(faceParts().sdf);
+        const inner = lockOf(strand(-0.012, 1, 1), 0.012), outer = lockOf(strand(0.014, 0.94, 0.72), 0.012);
+        return (x: number, y: number, z: number) => smin(inner(x, y, z), outer(x, y, z), 0.005);
+    });
+}
+
+export function hairField(): Fn {
+    // the cap and the hair down the back, head space: fuller on top and behind, close at the sides
+    const capL = ellipsoid(-0.004, 0.027, -0.009, 0.152, 0.151, 0.154);
+    const capR = ellipsoid(0.004, 0.027, -0.009, 0.152, 0.151, 0.154);
+    const back = flatCone([0, -0.03, -0.068], [0, -0.27, -0.08], 0.132, 0.104, 1.5);
+    const faceHead = faceParts().sdf;
+    const framing = faceLocks(faceHead);
+    const locks = shoulderLocks();
+    const face = inModel(faceHead);
     const ears = earsField();
     const torso = torsoField(), bodice = bodiceField(), skirt = skirtField();
-    const hull = [ellipsoid(0, 0.48, -0.01, 0.19, 0.2, 0.19), roundCone([0, 0.4, -0.06], [0, 0.18, -0.06], 0.17, 0.15).d];
+    const hull = [ellipsoid(0, 0.47, -0.01, 0.2, 0.22, 0.2), roundCone([0, 0.4, -0.06], [0, 0.18, -0.06], 0.17, 0.15).d];
 
     return (x, y, z) => {
         const bound = Math.min(hull[0](x, y, z), hull[1](x, y, z));
@@ -331,11 +422,15 @@ export function hairField(): Fn {
         cap = smax(cap, -open, 0.02); // a thick, rounded edge, like a toy's sculpted hair
         // the parting: a soft groove down the middle, from the hairline back to the crown
         cap += 0.0032 * Math.exp(-((hx / 0.0055) ** 2)) * smoothstep(-0.045, -0.005, hz) * smoothstep(0.05, 0.085, hy);
+        // the locks that frame the face grow out from under the cap at the temples
+        const fl = framing[hx < 0 ? 0 : 1](hx, hy, hz);
+        if (fl < 0.03) cap = smin(cap, fl, 0.01);
         if (Math.abs(hx) > 0.09) cap = smax(cap, -(ears(hx, hy, hz) - 0.004), 0.006);
-        // the locks over the shoulders, kept off the face and neck
+        // the long locks over the shoulders, kept off the face and neck
         let lk = locks[x < 0 ? 0 : 1](x, y, z);
         if (lk < 0.02) lk = smax(lk, -(face(x, y, z) - 0.004), 0.008);
-        let d = smin(cap, lk, 0.025);
+        // a full blend where the long locks leave the head; lower down they stay apart from the sidelocks
+        let d = smin(cap, lk, 0.008 + 0.014 * smoothstep(-0.12, -0.04, hy));
         // lying on the shoulders and back, not through them
         if (y < 0.42 && d < 0.02) d = smax(d, -(Math.min(torso(x, y, z), bodice(x, y, z), skirt(x, y, z)) - 0.004), 0.008);
         return d;
@@ -355,15 +450,16 @@ export function handParts() {
     const flatY = (f: Fn, s: number): Fn => (x, y, z) => f(x, y * s, z) / s;
     const pieces: Piece[] = [
         { d: flatY(roundCone([0, 0, -0.03], [0, -0.001, 0.01], 0.0165, 0.018).d, 1.2), k: 0 },  // wrist
-        { d: ellipsoid(0, -0.003, 0.03, 0.022, 0.0115, 0.025), k: 0.012 },                      // palm
+        { d: ellipsoid(0, -0.003, 0.03, 0.0225, 0.012, 0.026), k: 0.013 },                      // palm
     ];
-    const xs = [-0.0142, -0.0047, 0.0047, 0.0142], lens = [0.021, 0.024, 0.023, 0.019];
+    // a toy's fingers: short, plump and close together, only just parted at the tips
+    const xs = [-0.0138, -0.0046, 0.0046, 0.0138], lens = [0.017, 0.02, 0.019, 0.015];
     xs.forEach((fx, i) => {
-        const a: V3 = [fx * 0.95, -0.002, 0.045];
-        const b: V3 = [fx * 1.08, -0.007, 0.045 + lens[i]];
-        pieces.push({ d: roundCone(a, b, 0.0062, 0.0056).d, k: 0.0035 });
+        const a: V3 = [fx * 0.95, -0.002, 0.043];
+        const b: V3 = [fx * 1.04, -0.006, 0.043 + lens[i]];
+        pieces.push({ d: roundCone(a, b, 0.0066, 0.006).d, k: 0.006 });
     });
-    pieces.push({ d: roundCone([-0.016, -0.004, 0.016], [-0.029, -0.008, 0.037], 0.0078, 0.0064).d, k: 0.008 }); // thumb
+    pieces.push({ d: roundCone([-0.017, -0.004, 0.018], [-0.025, -0.007, 0.038], 0.0076, 0.0062).d, k: 0.011 }); // thumb, tucked in along the side
     return { sdf: blend(pieces), partCount: pieces.length };
 }
 
