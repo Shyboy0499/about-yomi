@@ -55,7 +55,11 @@ export class Owner {
     private readonly flags = new Map<THREE.Mesh, { shadow: boolean; noAO: boolean }>();
     private readonly arms: Arm[] = [];
 
-    private readonly state = { reach: 0, stroke: 0, happy: 0, lean: 0 };
+    private readonly state = { reach: 0, stroke: 0, happy: 0, lean: 0, wave: 0 };
+    private waving = false;
+    private readonly waveAt = new THREE.Vector3();
+    private readonly waveNormal = new THREE.Vector3(0, -0.2, -1).normalize(); // the back of the hand, so the palm faces you
+    private readonly waveAlong = new THREE.Vector3();
     private readonly blink = { v: 0 };
     private nextBlink = 1.5;
     private nextGlance = 5;
@@ -258,6 +262,19 @@ export class Owner {
         this.noticedAt = this.clock;
     }
 
+    /** Hi! The hand away from Yomi comes up beside her face and waves, with a big closed-eye smile. */
+    waveHello() {
+        if (this.waving) return;
+        this.waving = true;
+        this.glance(2.6);
+        const st = this.state;
+        gsap.timeline({ onComplete: () => { this.waving = false; } })
+            .to(st, { wave: 1, duration: 0.55, ease: 'power2.out' })
+            .to(st, { happy: Math.max(st.happy, 1), duration: 0.3, ease: 'power2.out' }, 0.35)
+            .to(st, { happy: 0, duration: 0.4, ease: 'power2.inOut' }, 1.5)
+            .to(st, { wave: 0, duration: 0.65, ease: 'power2.inOut' }, 1.9);
+    }
+
     /** Look up at whoever is watching, for a moment: hello. */
     glance(seconds = 1.8) {
         this.glanceUntil = this.clock + seconds;
@@ -359,6 +376,12 @@ export class Owner {
                 arm.workPoint.copy(p).addScaledVector(n, CONTACT);
                 arm.workNormal.copy(n);
                 arm.blendTo(rest, restN, restA, arm.workPoint, arm.workNormal, along, st.reach);
+            } else if (arm.side === -this.side && st.wave > 0) {
+                // waving: the hand up by her cheek, rocking side to side from the wrist
+                const rock = Math.sin(time * 8.5) * 0.42;
+                this.waveAt.set(arm.side * 0.165 + Math.sin(time * 8.5) * 0.007, 0.415, 0.07);
+                this.waveAlong.set(arm.side * Math.sin(rock), Math.cos(rock), 0);
+                arm.blendTo(rest, restN, restA, this.waveAt, this.waveNormal, this.waveAlong, st.wave);
             } else {
                 arm.blendTo(rest, restN, restA, rest, restN, restA, 0);
             }

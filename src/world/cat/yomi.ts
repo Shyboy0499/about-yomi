@@ -374,6 +374,17 @@ export class Yomi {
         this.excite = THREE.MathUtils.clamp(excite, 0, 1);
     }
 
+    /** Woken from a doze: the eyes snap open, a quick double blink, and the head comes up. */
+    wake() {
+        this.blink.v = 0.7;
+        gsap.timeline()
+            .to(this.blink, { v: 0, duration: 0.12, ease: 'power2.out' })
+            .to(this.blink, { v: 1, duration: 0.06, ease: 'power2.in' }, 0.32)
+            .to(this.blink, { v: 0, duration: 0.1, ease: 'power2.out' });
+        gsap.fromTo(this.pose, { nod: -0.09 }, { nod: 0, duration: 0.55, ease: 'back.out(2)' });
+        this.nextBlink = this.time + 3;
+    }
+
     /** A light came on: a quick squint against it, and the pupils snap narrow (they do that by themselves). */
     dazzle() {
         gsap.timeline()

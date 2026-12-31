@@ -355,7 +355,7 @@ async function boot() {
     };
     const showTip = (hit: Hit) => {
         const said = hit && spotLabels?.labelShowing(hit.kind); // its touch point already says so, right there
-        const text = !hit || said ? '' : { cat: 'Give Yomi a scratch', owner: 'A scratch, please', frame: 'See the photo', tv: 'Change the channel', toy: 'Bat the pom-pom', house: shelter.lightsOn ? 'Lights off' : 'Lights on', lamp: lampOff ? 'Lamp on' : 'Lamp off' }[hit.kind];
+        const text = !hit || said ? '' : { cat: 'Give Yomi a scratch', owner: 'Say hi to Beibei', frame: 'See the photo', tv: 'Change the channel', toy: 'Bat the pom-pom', house: shelter.lightsOn ? 'Lights off' : 'Lights on', lamp: lampOff ? 'Lamp on' : 'Lamp off' }[hit.kind];
         if (text) tip.textContent = text;
         tip.classList.toggle('on', !!text);
     };
@@ -368,7 +368,7 @@ async function boot() {
         if (hit.kind === 'cat') {
             pet(e.clientX, e.clientY, ndc.x);
         } else if (hit.kind === 'owner') {
-            scratchHere();
+            owner?.waveHello(); // Yomi is the one for scratches; Beibei waves back
         } else if (hit.kind === 'frame' && hit.frame) {
             lightbox.open(hit.frame.photo, null, frameOrigin(hit.frame));
         } else if (hit.kind === 'tv') {
@@ -565,6 +565,21 @@ async function boot() {
     let hopping: gsap.core.Timeline | null = null;
     let nap = 0, alert = 0, wakeUntil = -1, nextSwipe = 0;
 
+    // left alone for a while, Yomi nods off; any movement and the eyes snap open again
+    let lastInput = 0, dozing = false;
+    const stir = () => {
+        lastInput = elapsed;
+        if (!dozing) return;
+        dozing = false;
+        yomi.wake();
+        yomi.headPoint(0, 1.5, 0.3, headScreen).project(camera);
+        const x = (headScreen.x * 0.5 + 0.5) * window.innerWidth, y = (-headScreen.y * 0.5 + 0.5) * window.innerHeight;
+        // only if Yomi is really there to be seen: not under the photos or the viewer
+        const over = document.elementFromPoint(x, y);
+        if (headScreen.z < 1 && x > 0 && x < window.innerWidth && y > 60 && y < window.innerHeight && over && !over.closest('.album, .footer, .lightbox, .card')) bubble('mrrp?', x, y);
+    };
+    for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) addEventListener(type, stir, { passive: true });
+
     // back after a while in another tab: a wave hello (unless Yomi is asleep), and a look up from Beibei
     let awayAt = 0;
     document.addEventListener('visibilitychange', () => {
@@ -572,7 +587,7 @@ async function boot() {
         if (performance.now() - awayAt < 20000 || still) return;
         gsap.delayedCall(0.6, () => {
             if (!hopping && nap < 0.5) yomi.wave();
-            if (owner && owner.fade > 0.5) owner.glance(2.2);
+            if (owner && owner.fade > 0.5) owner.waveHello();
         });
     });
     const lampA = new THREE.Vector3(), lampB = new THREE.Vector3();
@@ -606,7 +621,7 @@ async function boot() {
             at: (out) => out.copy(shelter.lightsAt), act: toggleLights, pressed: () => shelter.lightsOn },
         { section: section('home'), index: homeIndex, label: 'Bat the pom-pom', kind: ['toy'],
             at: (out) => out.copy(shelter.toyPosition), act: () => batToy() },
-        { section: section('owner'), index: ownerIndex, label: 'A scratch, please', line: true, kind: ['cat', 'owner'],
+        { section: section('owner'), index: ownerIndex, label: 'A scratch, please', line: true, kind: ['cat'],
             at: (out) => yomi.headPoint(0, 1.38, 0.18, out), act: scratchHere,
             ready: () => !!owner && owner.fade > 0.9 && at === BESIDE && !hopping },
     ], document.getElementById('leaders') as unknown as SVGSVGElement, { reach: (chapter) => glideTo(chapter, reduceMotion) });
@@ -894,10 +909,12 @@ async function boot() {
         const awake = elapsed < wakeUntil;
         alert += ((awake ? 1 : 0) - alert) * (1 - Math.exp(-dt * (awake ? 6 : 0.8)));
         // in the dark a cat wakes up: lamp off, the sleepy evening eyes open again
-        yomi.setSleepy(Math.max(dusk * (1 - 0.8 * off), nap * 1.62) * (1 - alert * 0.9));
+        const doze = still || hopping ? 0 : ss(elapsed - lastInput, 40, 52); // nobody about: a little nap
+        if (doze > 0.5) dozing = true;
+        yomi.setSleepy(Math.max(dusk * (1 - 0.8 * off), nap * 1.62, doze * 1.5) * (1 - alert * 0.9));
         // and the pupils follow the light: the lamp's warm glow takes the edge off the evening
         yomi.setEyes(Math.max(dim * (1 - 0.45 * dusk), off), alert);
-        if (((dusk > 0.6 && off < 0.3) || nap > 0.5) && alert < 0.3 && elapsed > nextZ && !reduceMotion && !still) spawnZ();
+        if (((dusk > 0.6 && off < 0.3) || nap > 0.5 || doze > 0.7) && alert < 0.3 && elapsed > nextZ && !reduceMotion && !still) spawnZ();
 
         // the fur's one warm light: the floor lamp, then the porch lantern once Yomi is home
         const homeK = 1 - ss(yomi.root.position.distanceTo(shelter.seat), 0.4, 2.2);
