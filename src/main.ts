@@ -492,6 +492,7 @@ async function boot() {
     const batToy = (side = Math.random() < 0.5 ? -1 : 1) => {
         const push = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(side * 2.6);
         shelter.bat(push.add(new THREE.Vector3(0, 0.5, 0)));
+        sfx.jingle(1);
     };
 
     const nowShowing = $('#now-showing');
@@ -886,6 +887,7 @@ async function boot() {
                     .multiplyScalar((perPx / Math.max(dt, 1 / 120)) * 0.7);
                 if (push.length() > 5) push.setLength(5);
                 shelter.bat(push);
+                sfx.jingle(push.length() / 4); // the bell inside, as hard as it was hit
             }
             lastPointer.copy(pointer);
             hadPointer = true;

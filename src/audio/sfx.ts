@@ -16,6 +16,8 @@ export interface Sfx {
     hiss(): void;
     /** one notch of the thermostat */
     tick(): void;
+    /** the little bell inside the pom-pom, 0 … 1 for how hard it was hit */
+    jingle(strength?: number): void;
 }
 
 export function createSfx(music: Music): Sfx {
@@ -44,6 +46,7 @@ export function createSfx(music: Music): Sfx {
     };
 
     let purrEnd = 0; // when the purr already queued runs out, in context time
+    let lastJingle = -1;
 
     /** one breath of purr: a long exhale, then a softer, slightly faster inhale */
     function breath(ctx: AudioContext, out: AudioNode, t0: number) {
@@ -137,6 +140,32 @@ export function createSfx(music: Music): Sfx {
             n.connect(bp).connect(g).connect(out);
             n.start(t);
             n.stop(t + 0.75);
+        },
+        jingle(strength = 1) {
+            const fx = music.effects;
+            if (!fx || strength < 0.05) return;
+            const { ctx, out } = fx;
+            const now = ctx.currentTime;
+            if (now - lastJingle < 0.12) return; // one shake at a time
+            lastJingle = now;
+            // a few rattles of the ball inside the bell, each one a bright ping with inharmonic overtones
+            const hits = 2 + Math.round(strength * 3);
+            let t = now + 0.005;
+            for (let h = 0; h < hits; h++) {
+                const f0 = 2700 + Math.random() * 700;
+                const loud = (0.05 + 0.05 * strength) * (1 - h / (hits + 1));
+                for (const [ratio, part, decay] of [[1, 1, 0.16], [1.47, 0.55, 0.11], [2.09, 0.35, 0.08], [2.76, 0.2, 0.05]]) {
+                    const o = ctx.createOscillator();
+                    o.frequency.value = f0 * ratio;
+                    const g = ctx.createGain();
+                    g.gain.setValueAtTime(loud * part, t);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+                    o.connect(g).connect(out);
+                    o.start(t);
+                    o.stop(t + decay + 0.01);
+                }
+                t += 0.03 + Math.random() * 0.045;
+            }
         },
         tick() {
             const fx = music.effects;
