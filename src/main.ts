@@ -265,14 +265,17 @@ async function boot() {
     const gazePlane = new THREE.Plane();
     const gazePoint = new THREE.Vector3();
     const frameMeshes = wall.frames.map((f) => f.mesh);
-    const pickables: THREE.Object3D[] = [...yomi.hitTargets, ...frameMeshes, ...tv.hitTargets, ...shelter.hitTargets];
+    const pickables: THREE.Object3D[] = [...yomi.hitTargets, ...frameMeshes, ...tv.hitTargets, ...shelter.hitTargets, ...room.lampTargets];
+    let lampNear = 0; // how much the evening is about the lamp: 1 in its own chapter, 0 away from it
 
-    type Hit = { kind: 'cat' | 'owner' | 'frame' | 'tv' | 'house' | 'toy'; frame?: PhotoFrame; uv?: THREE.Vector2; point: THREE.Vector3 } | null;
+    type Hit = { kind: 'cat' | 'owner' | 'frame' | 'tv' | 'house' | 'toy' | 'lamp'; frame?: PhotoFrame; uv?: THREE.Vector2; point: THREE.Vector3 } | null;
     const pick = (ndc: THREE.Vector2): Hit => {
         raycaster.setFromCamera(ndc, camera);
         const hits = raycaster.intersectObjects(pickables, false);
         // until the human has faded in, their (invisible) pick shapes must not catch clicks
-        const h = hits.find((x) => !(owner && owner.fade < 0.5 && owner.hitTargets.includes(x.object as THREE.Mesh)));
+        // and the lamp is only a switch in the evening, where you can see what it does
+        const h = hits.find((x) => !(owner && owner.fade < 0.5 && owner.hitTargets.includes(x.object as THREE.Mesh))
+            && !(lampNear < 0.5 && room.lampTargets.includes(x.object)));
         if (!h) return null;
         if (yomi.hitTargets.includes(h.object as THREE.Mesh)) return { kind: 'cat', point: h.point };
         if (owner?.hitTargets.includes(h.object as THREE.Mesh)) return { kind: 'owner', point: h.point };
@@ -280,11 +283,16 @@ async function boot() {
         if (fi >= 0) return { kind: 'frame', frame: wall.frames[fi], uv: h.uv, point: h.point };
         if (h.object === shelter.toy) return { kind: 'toy', point: h.point };
         if (shelter.hitTargets.includes(h.object)) return { kind: 'house', point: h.point };
+        if (room.lampTargets.includes(h.object)) return { kind: 'lamp', point: h.point };
         return { kind: 'tv', point: h.point };
     };
     const toNdc = (e: PointerEvent | MouseEvent, out: THREE.Vector2) => out.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
 
+    // resting the mouse on Yomi, quite still, earns a slow blink back
+    let restX = 0, restY = 0, restSince = 0, restBlinked = false, hoverKind: string | null = null;
+    const restAgain = () => { restSince = elapsed; restBlinked = false; };
     canvas.addEventListener('pointermove', (e) => {
+        if (Math.hypot(e.clientX - restX, e.clientY - restY) > 6) { restX = e.clientX; restY = e.clientY; restAgain(); }
         toNdc(e, pointer);
         lensAt = { x: e.clientX, y: e.clientY };
         pointerInside = true;
@@ -325,7 +333,7 @@ async function boot() {
     };
     const showTip = (hit: Hit) => {
         const said = hit && spotLabels?.labelShowing(hit.kind); // its touch point already says so, right there
-        const text = !hit || said ? '' : { cat: 'Give Yomi a scratch', owner: 'A scratch, please', frame: 'See the photo', tv: 'Change the channel', toy: 'Bat the pom-pom', house: shelter.lightsOn ? 'Lights off' : 'Lights on' }[hit.kind];
+        const text = !hit || said ? '' : { cat: 'Give Yomi a scratch', owner: 'A scratch, please', frame: 'See the photo', tv: 'Change the channel', toy: 'Bat the pom-pom', house: shelter.lightsOn ? 'Lights off' : 'Lights on', lamp: lampOff ? 'Lamp on' : 'Lamp off' }[hit.kind];
         if (text) tip.textContent = text;
         tip.classList.toggle('on', !!text);
     };
@@ -347,6 +355,8 @@ async function boot() {
             batToy(ndc.x < 0 ? 1 : -1);
         } else if (hit.kind === 'house') {
             toggleLights();
+        } else if (hit.kind === 'lamp') {
+            toggleLamp();
         }
     });
 
@@ -441,6 +451,18 @@ async function boot() {
         }
     }
 
+    // the evening lamp: off, the room goes blue and Yomi's pupils open wide; on again, a squint against it
+    let lampOff = false;
+    const lampDim = { v: 0 };
+    let lampGlance = -10; // when Yomi last looked round at the lamp
+    const lampLook = new THREE.Vector3();
+    const toggleLamp = () => {
+        lampOff = !lampOff;
+        gsap.to(lampDim, { v: lampOff ? 1 : 0, duration: reduceMotion ? 0 : lampOff ? 0.4 : 0.18, ease: lampOff ? 'power2.out' : 'power1.in', overwrite: true });
+        lampGlance = elapsed;
+        if (!lampOff) yomi.dazzle();
+    };
+
     // the house: fairy lights and the pom-pom
     const toggleLights = () => shelter.setLights(!shelter.lightsOn);
     const batToy = (side = Math.random() < 0.5 ? -1 : 1) => {
@@ -487,7 +509,7 @@ async function boot() {
     const ss = THREE.MathUtils.smoothstep;
     const tvScreen = new THREE.Vector3(), headScreen = new THREE.Vector3();
     let lastActive = 0;
-    let evening = -1, darkness = -1, nightLights = false;
+    let evening = -1, darkness = -1, lampShown = -1, nightLights = false;
     let nextZ = 0;
 
     // 06: the hops from the rug to the house and back
@@ -543,8 +565,8 @@ async function boot() {
             at: (out) => yomi.headPoint(0, 1.38, 0.18, out), act: scratchHere },
         { section: section('tv'), index: tvIndex, label: 'Change the channel', line: true, kind: ['tv'],
             at: (out) => tv.screen.getWorldPosition(out), act: nextChannel },
-        { section: section('light'), index: lightIndex, label: '', line: true,
-            at: (out) => room.lamp.getWorldPosition(out) },
+        { section: section('light'), index: lightIndex, label: () => (lampOff ? 'Lamp on' : 'Lamp off'), line: true, kind: ['lamp'],
+            at: (out) => room.lamp.getWorldPosition(out), act: toggleLamp, pressed: () => !lampOff },
         { section: section('home'), index: homeIndex, label: () => (shelter.lightsOn ? 'Lights off' : 'Lights on'), line: true, kind: ['house'],
             at: (out) => out.copy(shelter.lightsAt), act: toggleLights, pressed: () => shelter.lightsOn },
         { section: section('home'), index: homeIndex, label: 'Bat the pom-pom', kind: ['toy'],
@@ -645,7 +667,7 @@ async function boot() {
 
         // where along the tour we are
         const target = forced ?? progress.reduce((s, p, i) => (i === 0 ? s : s + p), 0);
-        if (Math.abs(target - T) > 0.002) pointerDirty = true; // the room moves under a still pointer
+        if (Math.abs(target - T) > 0.002) { pointerDirty = true; restAgain(); } // the room moves under a still pointer
         T += (target - T) * (1 - Math.exp(-dt * (reduceMotion ? 12 : 3.6)));
         const aspect = stage.size.width / stage.size.height;
         const list = stops(aspect);
@@ -703,9 +725,14 @@ async function boot() {
                 pointerDirty = false;
                 lastPick = elapsed;
                 const hit = pick(pointer);
+                hoverKind = hit?.kind ?? null;
                 canvas.classList.toggle('pointer', !!hit);
                 if (matchMedia('(hover: hover)').matches) showTip(hit);
                 wall.setHover(hit?.kind === 'frame' ? hit.frame! : null, hit?.uv);
+            }
+            if (hoverKind === 'cat' && !restBlinked && !stroke && elapsed - restSince > 1.6 && alert < 0.3 && matchMedia('(hover: hover)').matches) {
+                restBlinked = true;
+                yomi.slowBlink();
             }
         } else {
             yomi.lookAt(null);
@@ -721,7 +748,8 @@ async function boot() {
         // 02: the heat camera, a lens over Yomi that shows the heat map underneath the colour
         updateLens(dt);
         // 03 and 04: Yomi watches the wall, then the telly
-        if (Math.abs(T - wallIndex) < 0.6) yomi.focus(wall.centre);
+        if (elapsed - lampGlance < 1.4 && lampNear > 0.5) yomi.focus(room.lamp.getWorldPosition(lampLook)); // what was that?
+        else if (Math.abs(T - wallIndex) < 0.6) yomi.focus(wall.centre);
         else if (Math.abs(T - tvIndex) < 0.6) yomi.focus(tv.screen.getWorldPosition(tvScreen));
         else if (yomiHome && alert > 0.3) yomi.focus(shelter.toyPosition); // that pom-pom
         else yomi.focus(camera.position); // otherwise: big eyes, straight at you
@@ -733,15 +761,20 @@ async function boot() {
         const beside = ss(T, homeIndex + 0.3, ownerIndex);
         // and the evening is already dim when you arrive, so the lamp has something to light
         const gloom = 0.3 * ss(T, lightIndex - 0.6, lightIndex) + 0.3 * ss(reading[lightIndex], 0.35, 0.7);
-        const dark = Math.max(night, gloom) * (1 - 0.48 * beside);
+        const dim = Math.max(night, gloom) * (1 - 0.48 * beside);
+        // the lamp switched off: it counts only in its own chapter, and comes back on as you scroll away
+        lampNear = 1 - ss(Math.abs(T - lightIndex), 0.35, 0.8);
+        const off = lampDim.v * lampNear;
+        const dark = Math.max(dim, 0.9 * off);
         // the AO pass can't see her head tilt (that bend lives in the skin shader) and smudges her cheeks, so it bows out here
         stage.ao.blendIntensity = 1 - beside;
         stage.ao.enabled = beside < 0.999;
-        if (Math.abs(dusk - evening) > 0.003 || Math.abs(dark - darkness) > 0.003) {
+        if (Math.abs(dusk - evening) > 0.003 || Math.abs(dark - darkness) > 0.003 || Math.abs(off - lampShown) > 0.003) {
             evening = dusk;
             darkness = dark;
-            room.setEvening(dusk, dark);
-            scene.environmentIntensity = THREE.MathUtils.lerp(0.38, 0.14, dark);
+            lampShown = off;
+            room.setEvening(dusk, dark, off);
+            scene.environmentIntensity = THREE.MathUtils.lerp(0.38, 0.14, dark) * (1 - 0.3 * off);
             shelter.setNight(night);
             yomi.matchLights(room.sun, room.hemi, 1.15);
         }
@@ -818,8 +851,11 @@ async function boot() {
         }
         const awake = elapsed < wakeUntil;
         alert += ((awake ? 1 : 0) - alert) * (1 - Math.exp(-dt * (awake ? 6 : 0.8)));
-        yomi.setSleepy(Math.max(dusk, nap * 1.62) * (1 - alert * 0.9));
-        if ((dusk > 0.6 || nap > 0.5) && alert < 0.3 && elapsed > nextZ && !reduceMotion && !still) spawnZ();
+        // in the dark a cat wakes up: lamp off, the sleepy evening eyes open again
+        yomi.setSleepy(Math.max(dusk * (1 - 0.8 * off), nap * 1.62) * (1 - alert * 0.9));
+        // and the pupils follow the light: the lamp's warm glow takes the edge off the evening
+        yomi.setEyes(Math.max(dim * (1 - 0.45 * dusk), off), alert);
+        if (((dusk > 0.6 && off < 0.3) || nap > 0.5) && alert < 0.3 && elapsed > nextZ && !reduceMotion && !still) spawnZ();
 
         // the fur's one warm light: the floor lamp, then the porch lantern once Yomi is home
         const homeK = 1 - ss(yomi.root.position.distanceTo(shelter.seat), 0.4, 2.2);

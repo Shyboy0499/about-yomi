@@ -85,6 +85,11 @@ export class Yomi {
     private nextBlink = 2;
     private sleepy = 0;
     private shiver = 0;
+    // pupils: narrow in daylight, wide and round in the dark or when there is something to hunt
+    private dark = 0;
+    private excite = 0;
+    private pupil = 0.6;
+    private readonly squint = { v: 0 };
     private meshMode = false;
     private scanTarget: number | null = null;
     private scanLocal = -10;
@@ -362,6 +367,22 @@ export class Yomi {
         this.sleepy = v;
     }
 
+    /** How dark it looks to Yomi (0 = bright afternoon … 1 = lights out), and how keen (0 … 1) Yomi is on something. */
+    setEyes(dark: number, excite = 0) {
+        this.dark = THREE.MathUtils.clamp(dark, 0, 1);
+        this.excite = THREE.MathUtils.clamp(excite, 0, 1);
+    }
+
+    /** A light came on: a quick squint against it, and the pupils snap narrow (they do that by themselves). */
+    dazzle() {
+        gsap.timeline()
+            .to(this.blink, { v: 0.72, duration: 0.12, ease: 'power2.out' }, 0)
+            .to(this.blink, { v: 0, duration: 0.6, ease: 'power2.inOut' }, 0.35)
+            .to(this.pose, { nod: -0.05, duration: 0.2, ease: 'power2.out' }, 0)
+            .to(this.pose, { nod: 0, duration: 0.7, ease: 'power2.inOut' }, 0.35);
+        this.nextBlink = this.time + 3;
+    }
+
     showMesh(on: boolean) {
         this.meshMode = on;
     }
@@ -395,6 +416,16 @@ export class Yomi {
             .to(this.pose, { blep: 0, duration: 0.3, ease: 'power2.in' }, 1.6);
     }
 
+    /** The slow blink, which is how cats say they trust you: eyes closing slowly, a beat, open again. */
+    slowBlink() {
+        gsap.timeline()
+            .to(this.blink, { v: 0.9, duration: 0.6, ease: 'sine.inOut' }, 0)
+            .to(this.blink, { v: 0, duration: 0.85, ease: 'sine.inOut' }, 1.0)
+            .to(this.pose, { nod: -0.035, duration: 0.65, ease: 'sine.inOut' }, 0)
+            .to(this.pose, { nod: 0, duration: 0.95, ease: 'sine.inOut' }, 1.0);
+        this.nextBlink = this.time + 4.5;
+    }
+
     /** A curious head tilt, e.g. when the TV changes channel. */
     tilt() {
         const side = Math.random() < 0.5 ? -1 : 1;
@@ -411,8 +442,8 @@ export class Yomi {
           .to(this.blink, { v: 0, duration: 0.7, ease: 'power2.inOut' }, 1.1)
           .to(this.pose, { roll: side * 0.18, nod: -0.06, duration: 0.6, ease: 'power2.out' }, 0)
           .to(this.pose, { roll: 0, nod: 0, duration: 1.2, ease: 'power2.inOut' }, 1.0)
-          .to(this.eyeUniforms.uPupil, { value: 0.45, duration: 0.5 }, 0)
-          .to(this.eyeUniforms.uPupil, { value: 0.62, duration: 1.2 }, 1.2);
+          .to(this.squint, { v: 1, duration: 0.5 }, 0)
+          .to(this.squint, { v: 0, duration: 1.2 }, 1.2);
         this.nextBlink = this.time + 4;
         return tl;
     }
@@ -465,6 +496,12 @@ export class Yomi {
         for (const l of this.lids) l.rotation.x = lidAngle;
         this.sleepLine.opacity = THREE.MathUtils.smoothstep(lid, 0.86, 0.98);
         this.sleepLine.visible = this.sleepLine.opacity > 0.01;
+
+        // pupils: open slowly in the dark, close fast in the light, as real ones do
+        const wantPupil = THREE.MathUtils.lerp(0.6, 1.02, this.dark) + 0.24 * this.excite * (1 - this.dark * 0.5) - 0.17 * this.squint.v;
+        this.pupil += (wantPupil - this.pupil) * k(wantPupil > this.pupil ? 1.4 : 7);
+        this.eyeUniforms.uPupil.value = this.pupil;
+        this.eyeUniforms.uPupilTall.value = 0.66 + 0.08 * THREE.MathUtils.smoothstep(this.pupil, 0.7, 1.05); // and rounder, wide open
 
         // the waving paw: up and forward, then side to side
         this.arm.rotation.x = -2.45 * p.lift;

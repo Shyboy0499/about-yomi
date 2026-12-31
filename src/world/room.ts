@@ -13,11 +13,13 @@ export interface Room {
     sun: THREE.DirectionalLight;
     hemi: THREE.HemisphereLight;
     lamp: THREE.PointLight;
+    /** the lamp's stand and shade, for the pointer */
+    lampTargets: THREE.Object3D[];
     rugTop: number;
     /** the floor cushion: the middle of its top, and which way its long side faces */
     cushion: { top: THREE.Vector3; yaw: number };
-    /** 0 = bright afternoon … 1 = dusk with the lamp on; then `night` 0 … 1 goes on into the night */
-    setEvening(v: number, night?: number): void;
+    /** 0 = bright afternoon … 1 = dusk with the lamp on; then `night` 0 … 1 goes on into the night; `off` 0 … 1 switches the lamp off */
+    setEvening(v: number, night?: number, off?: number): void;
     update(time: number): void;
 }
 
@@ -88,16 +90,16 @@ export function buildRoom(quality: { shadowSize: number }): Room {
     const lerp = THREE.MathUtils.lerp;
 
     return {
-        group, sun, hemi, lamp: lamp.bulb, rugTop: rug.top,
+        group, sun, hemi, lamp: lamp.bulb, lampTargets: [lamp.stand, lamp.shade], rugTop: rug.top,
         cushion: { top: new THREE.Vector3(cushion.position.x, 0.3, cushion.position.z), yaw: cushion.rotation.y },
-        setEvening(v, n = 0) {
+        setEvening(v, n = 0, off = 0) {
             sun.color.copy(day.sun).lerp(dusk.sun, v).lerp(dark.sun, n);
-            sun.intensity = lerp(lerp(day.sunI, dusk.sunI, v), dark.sunI, n);
+            sun.intensity = lerp(lerp(day.sunI, dusk.sunI, v), dark.sunI, n) * (1 - 0.4 * off); // no lamp: only the last of the window light
             hemi.color.copy(day.sky).lerp(dusk.sky, v).lerp(dark.sky, n);
             hemi.groundColor.copy(day.ground).lerp(dusk.ground, v).lerp(dark.ground, n);
-            hemi.intensity = lerp(lerp(day.hemiI, dusk.hemiI, v), dark.hemiI, n);
-            lamp.bulb.intensity = lerp(6, 16, v);
-            shadeMat.emissiveIntensity = lerp(0.55, 1.7, v);
+            hemi.intensity = lerp(lerp(day.hemiI, dusk.hemiI, v), dark.hemiI, n) * (1 - 0.25 * off);
+            lamp.bulb.intensity = lerp(6, 16, v) * (1 - 0.94 * off);
+            shadeMat.emissiveIntensity = lerp(0.55, 1.7, v) * (1 - 0.93 * off); // a switched-off shade is just paper
         },
         update(time) {
             curtain.update(time);
@@ -296,7 +298,7 @@ function buildLamp() {
     bulb.position.y = y1 + 0.1;
     const group = new THREE.Group();
     group.add(stand, shade, bulb);
-    return { group, shade, bulb };
+    return { group, stand, shade, bulb };
 }
 
 // --- curtain ----------------------------------------------------------------------
