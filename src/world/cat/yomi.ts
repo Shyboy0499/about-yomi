@@ -90,6 +90,7 @@ export class Yomi {
     private excite = 0;
     private pupil = 0.6;
     private readonly squint = { v: 0 };
+    private tailFlick = 0;
     private meshMode = false;
     private scanTarget: number | null = null;
     private scanLocal = -10;
@@ -533,7 +534,10 @@ export class Yomi {
         const breath = Math.sin(time * (1.55 - this.sleepy * 0.6));
         this.body.scale.set(1 + breath * 0.006, 1 + breath * 0.012, 1);
         this.head.position.y = LANDMARKS.neck[1] + breath * 0.007 - Math.min(this.sleepy, 1.4) * 0.02;
-        this.tail.rotation.y = Math.sin(time * 0.8) * 0.03 + Math.sin(time * 2.1) * 0.012;
+        // and a tip that twitches while there is something to hunt, in little bursts
+        this.tailFlick += (this.excite - this.tailFlick) * k(3);
+        const flick = this.tailFlick * Math.sin(time * 9.5) * (0.6 + 0.4 * Math.sin(time * 1.9)) * 0.05;
+        this.tail.rotation.y = Math.sin(time * 0.8) * 0.03 + Math.sin(time * 2.1) * 0.012 + flick;
     }
 }
 

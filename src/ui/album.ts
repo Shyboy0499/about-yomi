@@ -19,6 +19,35 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
     const behind = Array.from(document.querySelectorAll<HTMLElement>('.skip, .top, .story, .album, .footer'));
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const BLANK = img.src; // the empty placeholder the page starts with
+    const controls = [close, document.getElementById('lb-prev')!, document.getElementById('lb-next')!, box.querySelector('figcaption')!];
+    const tile = (i: number) => grid.children[i]?.querySelector('a') as HTMLAnchorElement | null;
+    const shotOf = (i: number) => tile(i)?.querySelector<HTMLElement>('.shot') ?? null;
+    let fromGrid = false; // opened from a tile in the grid, so it can fly back into one
+    let lifted: HTMLElement | null = null; // the tile the photo is flying out of (or into), hidden meanwhile
+    const land = () => { if (lifted) lifted.style.visibility = ''; lifted = null; };
+
+    // the photo flies between its tile and the middle of the screen: a move and a scale,
+    // with a crop that matches the tile's (the tiles fill their box, so they cut a little off)
+    const fly = (shot: HTMLElement, back: boolean) => {
+        const R = shot.getBoundingClientRect();
+        const F = img.getBoundingClientRect();
+        if (!R.width || !F.width || R.bottom < 0 || R.top > window.innerHeight) return null;
+        const hover = parseFloat(getComputedStyle(shot.querySelector('img')!).scale) || 1; // a hovered tile is zoomed in a touch
+        const s = Math.max(R.width / F.width, R.height / F.height) * hover;
+        const dx = R.left + R.width / 2 - (F.left + F.width / 2);
+        const dy = R.top + R.height / 2 - (F.top + F.height / 2);
+        const ix = Math.max(0, (F.width - R.width / s) / 2), iy = Math.max(0, (F.height - R.height / s) / 2);
+        const small = { transform: `translate(${dx}px, ${dy}px) scale(${s})`, clipPath: `inset(${iy}px ${ix}px round ${14 / s}px)` };
+        const big = { transform: 'none', clipPath: 'inset(0px 0px round 10px)' };
+        land();
+        lifted = shot;
+        shot.style.visibility = 'hidden';
+        const a = img.animate(back ? [big, small] : [small, big], back
+            ? { duration: 280, easing: 'cubic-bezier(0.4, 0, 0.7, 1)', fill: 'forwards' }
+            : { duration: 440, easing: 'cubic-bezier(0.2, 0.75, 0.15, 1)' });
+        if (!back) a.onfinish = land;
+        return a;
+    };
 
     photos.forEach((p, i) => {
         const li = document.createElement('li');
@@ -49,7 +78,7 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
         grid.append(li);
     });
 
-    const show = (i: number) => {
+    const show = (i: number, fade = true) => {
         current = (i + photos.length) % photos.length;
         const at = current;
         const p = photos[current];
@@ -61,9 +90,10 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
         next.src = `${base}photos/${p.file}`;
         next.decode().catch(() => undefined).then(() => {
             if (at !== current) return; // already moved on
+            img.style.setProperty('--a', String(next.naturalWidth / next.naturalHeight || 0.75));
             img.src = next.src;
             img.alt = `Yomi: ${p.title}. ${p.note}`;
-            if (!calm) img.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+            if (fade && !calm) img.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
         });
         // have the neighbours ready
         for (const d of [1, -1]) new Image().src = `${base}photos/${photos[(current + d + photos.length) % photos.length].file}`;
@@ -79,17 +109,29 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
     const hide = () => {
         if (box.hidden || closing) return;
         document.removeEventListener('keydown', keys);
+        // focus goes back to the tile of the photo you were last looking at
+        if (fromGrid) returnFocus = tile(current) ?? returnFocus;
         const done = () => {
             closing = null;
             box.hidden = true;
+            box.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+            land();
             img.src = BLANK; // the next photo opens on a clean frame, not the last one
             setBehind(false);
             returnFocus?.focus({ preventScroll: true });
         };
         if (calm) return done();
-        // a quick fade out, the photo sinking back a little
-        img.animate([{ transform: 'none' }, { transform: 'scale(0.98)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
-        closing = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' });
+        img.getAnimations().forEach((a) => a.cancel());
+        const shot = fromGrid && img.naturalWidth > 1 ? shotOf(current) : null;
+        if (shot && fly(shot, true)) {
+            // back into its tile: the veil lifts and the buttons and caption go first
+            for (const el of controls) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-in', fill: 'forwards' });
+            closing = box.animate([{ backgroundColor: getComputedStyle(box).backgroundColor }, { backgroundColor: 'rgba(20, 16, 13, 0)' }], { duration: 280, easing: 'ease-in' });
+        } else {
+            // a quick fade out, the photo sinking back a little
+            img.animate([{ transform: 'none' }, { transform: 'scale(0.98)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
+            closing = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' });
+        }
         closing.onfinish = done;
     };
     const keys = (e: KeyboardEvent) => {
@@ -115,12 +157,29 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
     const lightbox: Lightbox = {
         open(i, from) {
             if (closing) { closing.onfinish = null; closing.cancel(); closing = null; }
-            img.getAnimations().forEach((a) => a.cancel());
+            box.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+            land();
             returnFocus = from ?? (document.activeElement as HTMLElement | null);
-            show(i);
+            fromGrid = !!from && grid.contains(from);
+            // start on the tile's own small photo, already loaded, so there is something to fly
+            // and the frame has the right shape; the full one swaps in once it is ready
+            const thumb = tile(i)?.querySelector('img');
+            const ready = !!thumb && thumb.complete && thumb.naturalWidth > 1;
+            if (ready) {
+                img.src = thumb.currentSrc || thumb.src;
+                img.style.setProperty('--a', String(thumb.naturalWidth / thumb.naturalHeight));
+            } else {
+                img.style.setProperty('--a', '0.75');
+            }
+            show(i, !ready);
             box.hidden = false;
             setBehind(true);
             document.addEventListener('keydown', keys);
+            if (ready && !calm) {
+                // out of its tile if the tile is on screen, otherwise the usual soft fade in
+                const shot = fromGrid ? from!.querySelector<HTMLElement>('.shot') ?? shotOf(i) : null;
+                if (!shot || !fly(shot, false)) img.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+            }
             close.focus();
         },
     };

@@ -260,6 +260,8 @@ async function boot() {
     const parallax = new THREE.Vector2(0, 0);
     let pointerInside = false;
     let pointerDirty = false;
+    let pointerMoved = false; // moved since the last frame (not just the room scrolling under it)
+    const herFace = new THREE.Vector3();
     const raycaster = new THREE.Raycaster();
     const headWorld = new THREE.Vector3();
     const gazePlane = new THREE.Plane();
@@ -292,7 +294,7 @@ async function boot() {
     let restX = 0, restY = 0, restSince = 0, restBlinked = false, hoverKind: string | null = null;
     const restAgain = () => { restSince = elapsed; restBlinked = false; };
     canvas.addEventListener('pointermove', (e) => {
-        if (Math.hypot(e.clientX - restX, e.clientY - restY) > 6) { restX = e.clientX; restY = e.clientY; restAgain(); }
+        if (Math.hypot(e.clientX - restX, e.clientY - restY) > 6) { restX = e.clientX; restY = e.clientY; restAgain(); pointerMoved = true; }
         toNdc(e, pointer);
         lensAt = { x: e.clientX, y: e.clientY };
         pointerInside = true;
@@ -540,6 +542,17 @@ async function boot() {
     let firstFrame = true;
     let hopping: gsap.core.Timeline | null = null;
     let nap = 0, alert = 0, wakeUntil = -1, nextSwipe = 0;
+
+    // back after a while in another tab: a wave hello (unless Yomi is asleep), and a look up from Beibei
+    let awayAt = 0;
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { awayAt = performance.now(); return; }
+        if (performance.now() - awayAt < 20000 || still) return;
+        gsap.delayedCall(0.6, () => {
+            if (!hopping && nap < 0.5) yomi.wave();
+            if (owner && owner.fade > 0.5) owner.glance(2.2);
+        });
+    });
     const lampA = new THREE.Vector3(), lampB = new THREE.Vector3();
     const lampColA = new THREE.Color(), lampColB = new THREE.Color();
     const porchGlow = new THREE.Vector3(Math.sin(shelter.seatYaw), 0.3, Math.cos(shelter.seatYaw)).multiplyScalar(0.9);
@@ -721,6 +734,13 @@ async function boot() {
             yomi.root.localToWorld(headWorld.set(0, 1.05, 0.35));
             gazePlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(gazePoint).negate(), headWorld);
             if (raycaster.ray.intersectPlane(gazePlane, gazePoint)) yomi.lookAt(gazePoint);
+            // Beibei's eyes follow the pointer too, while it moves, on a plane through her face
+            if (pointerMoved && owner && owner.fade > 0.5) {
+                owner.facePoint(herFace);
+                gazePlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(gazePoint).negate(), herFace);
+                if (raycaster.ray.intersectPlane(gazePlane, gazePoint)) owner.notice(gazePoint);
+            }
+            pointerMoved = false;
             if (pointerDirty && elapsed - lastPick > 1 / 30) {
                 pointerDirty = false;
                 lastPick = elapsed;

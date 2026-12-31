@@ -336,9 +336,12 @@ p { margin: 0 0 1rem; }
 .lightbox { --focus: var(--on-dark-strong); position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 24px; background: var(--veil-dark); }
 .lightbox[hidden] { display: none; }
 .lightbox { animation: veil 0.2s ease-out; }
-@keyframes veil { from { opacity: 0; } }
+/* only the veil and the controls fade in: the photo itself flies in from its tile */
+@keyframes veil { from { background-color: transparent; } }
+@keyframes lb-in { from { opacity: 0; } }
+.lightbox > button, .lightbox figcaption { animation: lb-in 0.3s ease-out 0.08s both; }
 .lightbox figure { margin: 0; display: grid; justify-items: center; gap: 12px; min-width: 0; }
-.lightbox img { max-height: 80vh; max-height: 80svh; width: auto; max-width: 100%; border-radius: 10px; box-shadow: var(--shadow-photo); outline: 1px solid var(--edge-on-dark); outline-offset: -1px; }
+.lightbox img { --a: 0.75; aspect-ratio: var(--a); width: min(100%, calc(80vh * var(--a))); width: min(100%, calc(80svh * var(--a))); height: auto; border-radius: 10px; box-shadow: var(--shadow-photo); outline: 1px solid var(--edge-on-dark); outline-offset: -1px; }
 .lightbox figcaption { color: var(--on-dark); text-align: center; max-width: 60ch; }
 .lightbox figcaption strong { font: italic 400 1.5rem var(--serif); color: var(--on-dark-strong); margin-right: 8px; }
 .lightbox figcaption span { color: var(--on-dark-muted); }

@@ -60,6 +60,9 @@ export class Owner {
     private nextBlink = 1.5;
     private nextGlance = 5;
     private glanceUntil = 0;
+    private readonly noticed = new THREE.Vector3(); // where the pointer was last moving, near her
+    private noticedAt = -10;
+    private clock = 0;
     private busy = false;
     private touch: ((u: number, out: Touch) => void) | null = null;
     private readonly side = -1; // the right hand pets
@@ -249,6 +252,18 @@ export class Owner {
         this.watching = point;
     }
 
+    /** The pointer moved here (world space): her eyes follow it for a moment, then go back to Yomi. */
+    notice(point: THREE.Vector3) {
+        this.noticed.copy(point);
+        this.noticedAt = this.clock;
+    }
+
+    /** Look up at whoever is watching, for a moment: hello. */
+    glance(seconds = 1.8) {
+        this.glanceUntil = this.clock + seconds;
+        this.nextGlance = this.clock + seconds + 5;
+    }
+
     /** The middle of the face, in world space, for Yomi to look up at. */
     facePoint(out = new THREE.Vector3()) {
         this.head.updateWorldMatrix(true, false);
@@ -272,6 +287,7 @@ export class Owner {
 
     update(dt: number, time: number, camera: THREE.Camera | null) {
         if (!this.root.visible && camera) return;
+        this.clock = time;
         const st = this.state;
         const k = (rate: number) => 1 - Math.exp(-dt * rate);
 
@@ -285,7 +301,10 @@ export class Owner {
             this.glanceUntil = time + 1.8;
             this.nextGlance = time + 6 + Math.random() * 5;
         }
-        const target = camera && time < this.glanceUntil && !this.busy ? camera.position : this.watching;
+        const target = this.busy ? this.watching
+            : camera && time < this.glanceUntil ? camera.position
+            : time - this.noticedAt < 1.6 ? this.noticed // the pointer, while it moves
+            : this.watching;
         let tYaw = 0, tPitch = 0.1;
         if (target) {
             this.headRest.updateWorldMatrix(true, false);
