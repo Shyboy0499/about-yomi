@@ -342,6 +342,7 @@ p { margin: 0 0 1rem; }
 .lightbox > button, .lightbox figcaption { animation: lb-in 0.3s ease-out 0.08s both; }
 .lightbox figure { margin: 0; display: grid; justify-items: center; gap: 12px; min-width: 0; }
 .lightbox img { --a: 0.75; aspect-ratio: var(--a); width: min(100%, calc(80vh * var(--a))); width: min(100%, calc(80svh * var(--a))); height: auto; border-radius: 10px; box-shadow: var(--shadow-photo); outline: 1px solid var(--edge-on-dark); outline-offset: -1px; }
+.lightbox img[src^='data:'] { visibility: hidden; } /* the empty frame, before the photo arrives */
 .lightbox figcaption { color: var(--on-dark); text-align: center; max-width: 60ch; }
 .lightbox figcaption strong { font: italic 400 1.5rem var(--serif); color: var(--on-dark-strong); margin-right: 8px; }
 .lightbox figcaption span { color: var(--on-dark-muted); }

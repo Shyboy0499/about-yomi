@@ -8,6 +8,8 @@
 
 export interface Music {
     readonly playing: boolean;
+    /** where the room's little sounds go: a bus beside the music, so they don't duck with its fades */
+    readonly effects: { ctx: AudioContext; out: AudioNode } | null;
     start(): Promise<void>;
     stop(): void;
     toggle(): Promise<boolean>;
@@ -359,6 +361,7 @@ export class Band {
 export function createMusic(file: string | null): Music {
     let ctx: AudioContext | null = null;
     let master: GainNode | null = null;
+    let fx: GainNode | null = null;
     let band: Band | null = null;
     let track: HTMLAudioElement | null = null;
     let playing = false;
@@ -373,6 +376,9 @@ export function createMusic(file: string | null): Music {
         master = ctx.createGain();
         master.gain.value = 0;
         master.connect(ctx.destination);
+        fx = ctx.createGain();
+        fx.gain.value = 0.8;
+        fx.connect(ctx.destination);
         if (file) {
             track = new Audio(file);
             track.loop = true;
@@ -403,6 +409,7 @@ export function createMusic(file: string | null): Music {
 
     const music: Music = {
         get playing() { return playing; },
+        get effects() { return ctx && fx && playing ? { ctx, out: fx } : null; },
         async start() {
             if (playing) return;
             if (!ctx) setup();

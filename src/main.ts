@@ -24,7 +24,8 @@ import { buildTV } from './world/tv';
 import { Yomi } from './world/cat/yomi';
 import { photos, TV_SEGMENT, MUSIC } from './content';
 import { createMusic } from './audio/music';
-import { buildAlbum } from './ui/album';
+import { createSfx } from './audio/sfx';
+import { buildAlbum, type Origin } from './ui/album';
 import { buildNav, glideTo } from './ui/nav';
 import { buildSpots, type Circle } from './ui/spots';
 import { buildDial } from './ui/dial';
@@ -57,6 +58,7 @@ const loader = {
 
 // background music: off until asked for, since browsers only allow sound after a click
 const music = createMusic(MUSIC ? `${BASE}${MUSIC}` : null);
+const sfx = createSfx(music); // the room's own little sounds, while the sound is on
 const soundButton = $<HTMLButtonElement>('#sound');
 const SOUND_KEY = 'yomi-sound';
 const showSound = (on: boolean) => {
@@ -288,6 +290,24 @@ async function boot() {
         if (room.lampTargets.includes(h.object)) return { kind: 'lamp', point: h.point };
         return { kind: 'tv', point: h.point };
     };
+    // a frame on the wall as somewhere a photo can fly out of: its picture's corners, projected to the screen
+    const corner = new THREE.Vector3();
+    const frameOrigin = (f: PhotoFrame): Origin => ({
+        rect: () => {
+            const { width: w, height: h } = (f.mesh.geometry as THREE.PlaneGeometry).parameters;
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]) {
+                f.mesh.localToWorld(corner.set(x, y, 0)).project(camera);
+                if (corner.z > 1) return null; // behind the camera
+                const sx = (corner.x * 0.5 + 0.5) * window.innerWidth, sy = (-corner.y * 0.5 + 0.5) * window.innerHeight;
+                x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+            }
+            return new DOMRect(x0, y0, x1 - x0, y1 - y0);
+        },
+        photo: () => f.photo,
+        hide: (on) => { f.mesh.visible = !on; },
+        radius: 2,
+    });
     const toNdc = (e: PointerEvent | MouseEvent, out: THREE.Vector2) => out.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
 
     // resting the mouse on Yomi, quite still, earns a slow blink back
@@ -350,7 +370,7 @@ async function boot() {
         } else if (hit.kind === 'owner') {
             scratchHere();
         } else if (hit.kind === 'frame' && hit.frame) {
-            lightbox.open(hit.frame.photo, null);
+            lightbox.open(hit.frame.photo, null, frameOrigin(hit.frame));
         } else if (hit.kind === 'tv') {
             nextChannel();
         } else if (hit.kind === 'toy') {
@@ -380,6 +400,7 @@ async function boot() {
         if (blep) yomi.blep();
         if (pets % 5 === 0) yomi.wave();
         hearts(x, y);
+        sfx.purr();
         navigator.vibrate?.(12);
         bubble(pets === 1 ? 'oh! hello' : blep ? 'blep' : words[(pets * 5) % words.length], x, y);
     }
@@ -460,13 +481,14 @@ async function boot() {
     const lampLook = new THREE.Vector3();
     const toggleLamp = () => {
         lampOff = !lampOff;
+        sfx.click(!lampOff);
         gsap.to(lampDim, { v: lampOff ? 1 : 0, duration: reduceMotion ? 0 : lampOff ? 0.4 : 0.18, ease: lampOff ? 'power2.out' : 'power1.in', overwrite: true });
         lampGlance = elapsed;
         if (!lampOff) yomi.dazzle();
     };
 
     // the house: fairy lights and the pom-pom
-    const toggleLights = () => shelter.setLights(!shelter.lightsOn);
+    const toggleLights = () => { shelter.setLights(!shelter.lightsOn); sfx.click(shelter.lightsOn); };
     const batToy = (side = Math.random() < 0.5 ? -1 : 1) => {
         const push = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(side * 2.6);
         shelter.bat(push.add(new THREE.Vector3(0, 0.5, 0)));
@@ -478,10 +500,10 @@ async function boot() {
         nowShowing.textContent = photos[n].title;
         if (!reduceMotion) nowShowing.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
     };
-    const nextChannel = () => { tv.next(); gsap.delayedCall(0.5, () => yomi.tilt()); };
+    const nextChannel = () => { tv.next(); sfx.hiss(); gsap.delayedCall(0.5, () => yomi.tilt()); };
 
     // 5. the thermostat in the colour chapter
-    buildDial($('#cold'), (v) => yomi.setCold(v), 0.5);
+    buildDial($('#cold'), (v) => yomi.setCold(v), 0.5, () => sfx.tick());
     yomi.setCold(0.5);
 
     // 6. intro

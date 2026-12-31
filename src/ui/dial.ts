@@ -4,13 +4,21 @@
 
 const WARM = 28, COLD = 8; // °C at each end of the dial
 
-export function buildDial(el: HTMLElement, onChange: (cold: number) => void, start = 0.5) {
+export function buildDial(el: HTMLElement, onChange: (cold: number) => void, start = 0.5, onNotch?: () => void) {
     const readout = el.querySelector<HTMLElement>('.dial-value')!;
     let v = start;
+    let shown = -1;
+    let drag: { id: number; x: number; y: number; cx: number; cy: number; a: number; touch: boolean } | null = null;
     const degrees = () => Math.round(WARM + (COLD - WARM) * v);
     const set = (next: number, announce = true) => {
         v = Math.min(1, Math.max(0, next));
         const t = degrees();
+        // each whole degree is a notch you can hear (with the sound on) and, turning by finger, feel
+        if (announce && t !== shown && shown !== -1) {
+            onNotch?.();
+            if (drag?.touch) navigator.vibrate?.(3);
+        }
+        shown = t;
         el.style.setProperty('--turn', `${(135 - v * 270).toFixed(1)}deg`);
         el.style.setProperty('--chill', v.toFixed(3));
         readout.textContent = `${t}°`;
@@ -23,12 +31,11 @@ export function buildDial(el: HTMLElement, onChange: (cold: number) => void, sta
     // turning: the pointer's angle round the middle moves the bead with it, 270 degrees end to end.
     // Close to the middle the angle jumps about, so there a plain drag (up or right is warmer) takes over.
     const SWEEP = Math.PI * 1.5;
-    let drag: { id: number; x: number; y: number; cx: number; cy: number; a: number } | null = null;
     el.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         const r = el.getBoundingClientRect();
         const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cx, cy, a: Math.atan2(e.clientY - cy, e.clientX - cx) };
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cx, cy, a: Math.atan2(e.clientY - cy, e.clientX - cx), touch: e.pointerType === 'touch' };
         el.setPointerCapture(e.pointerId);
         el.classList.add('turning');
         e.preventDefault();
