@@ -1,6 +1,6 @@
-// The room's thermostat: a round dial you turn by dragging (up or right makes it warmer, as
-// turning a real one clockwise would) or with the arrow keys. It is a slider to assistive tech,
-// with the temperature as its value.
+// The room's thermostat: a round dial you turn like a real one, by dragging round its middle
+// (clockwise is warmer), or with the arrow keys. It is a slider to assistive tech, with the
+// temperature as its value.
 
 const WARM = 28, COLD = 8; // °C at each end of the dial
 
@@ -20,17 +20,33 @@ export function buildDial(el: HTMLElement, onChange: (cold: number) => void, sta
     };
     set(start, false);
 
-    let drag: { id: number; x: number; y: number; v: number } | null = null;
+    // turning: the pointer's angle round the middle moves the bead with it, 270 degrees end to end.
+    // Close to the middle the angle jumps about, so there a plain drag (up or right is warmer) takes over.
+    const SWEEP = Math.PI * 1.5;
+    let drag: { id: number; x: number; y: number; cx: number; cy: number; a: number } | null = null;
     el.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
-        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, v };
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cx, cy, a: Math.atan2(e.clientY - cy, e.clientX - cx) };
         el.setPointerCapture(e.pointerId);
         el.classList.add('turning');
         e.preventDefault();
     });
     el.addEventListener('pointermove', (e) => {
         if (!drag || e.pointerId !== drag.id) return;
-        set(drag.v - ((e.clientX - drag.x) - (e.clientY - drag.y)) / 180);
+        const a = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx);
+        if (Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) > 14) {
+            let da = a - drag.a;
+            if (da > Math.PI) da -= Math.PI * 2;
+            else if (da < -Math.PI) da += Math.PI * 2;
+            set(v - da / SWEEP); // clockwise on screen is warmer
+        } else {
+            set(v - ((e.clientX - drag.x) - (e.clientY - drag.y)) / 180);
+        }
+        drag.a = a;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
     });
     const end = (e: PointerEvent) => {
         if (!drag || e.pointerId !== drag.id) return;

@@ -3,6 +3,18 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
+/** Glide the page to an element, so the camera travels through the room instead of jumping. */
+export function glideTo(target: HTMLElement, reduceMotion: boolean) {
+    const y = target.getBoundingClientRect().top + window.scrollY;
+    const screens = Math.abs(y - window.scrollY) / window.innerHeight;
+    gsap.to(window, {
+        scrollTo: { y, autoKill: true },
+        duration: reduceMotion ? 0 : Math.min(2.4, 0.9 + screens * 0.18),
+        ease: 'power2.inOut',
+        overwrite: true,
+    });
+}
+
 export function buildNav(reduceMotion: boolean) {
     const nav = document.getElementById('chapters')!;
     const button = document.getElementById('menu') as HTMLButtonElement;
@@ -60,14 +72,7 @@ export function buildNav(reduceMotion: boolean) {
             if (location.hash !== a.hash) history.pushState(null, '', a.hash);
             target.tabIndex = -1;
             target.focus({ preventScroll: true });
-            const y = target.getBoundingClientRect().top + window.scrollY;
-            const screens = Math.abs(y - window.scrollY) / window.innerHeight;
-            gsap.to(window, {
-                scrollTo: { y, autoKill: true },
-                duration: reduceMotion ? 0 : Math.min(2.4, 0.9 + screens * 0.18),
-                ease: 'power2.inOut',
-                overwrite: true,
-            });
+            glideTo(target, reduceMotion);
         });
     });
 }

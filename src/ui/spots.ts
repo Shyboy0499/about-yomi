@@ -20,6 +20,13 @@ export interface SpotDef {
     ready?: () => boolean;
     /** the caption's line ends here (one per chapter) */
     line?: boolean;
+    /** the things it stands for, in the pointer's terms (cat, owner, tv, house, toy), so the hover tip doesn't repeat it */
+    kind?: string[];
+}
+
+export interface SpotOptions {
+    /** a touch point was reached with the keyboard while its chapter is elsewhere: go there */
+    reach?: (section: HTMLElement) => void;
 }
 
 interface Spot extends SpotDef {
@@ -58,7 +65,8 @@ function crosses(avoid: Circle[], x0: number, y0: number, x1: number, y1: number
 }
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-export function buildSpots(defs: SpotDef[], layer: SVGSVGElement) {
+export function buildSpots(defs: SpotDef[], layer: SVGSVGElement, options: SpotOptions = {}) {
+    const textOf = (d: SpotDef) => (typeof d.label === 'function' ? d.label() : d.label);
     const spots: Spot[] = defs.map((d) => {
         const el = document.createElement(d.act ? 'button' : 'span');
         el.className = d.act ? 'spot' : 'spot marker';
@@ -67,6 +75,8 @@ export function buildSpots(defs: SpotDef[], layer: SVGSVGElement) {
             (el as HTMLButtonElement).type = 'button';
             el.innerHTML = '<span class="spot-ring" aria-hidden="true"></span><span class="spot-label"></span>';
             labelEl = el.querySelector('.spot-label');
+            labelEl!.textContent = textOf(d); // named from the start, for the keyboard and screen readers
+            if (d.pressed) el.setAttribute('aria-pressed', String(d.pressed()));
             el.addEventListener('click', (e) => {
                 e.stopPropagation();
                 d.act!();
@@ -82,6 +92,11 @@ export function buildSpots(defs: SpotDef[], layer: SVGSVGElement) {
             shown: -1, text: '', world: new THREE.Vector3(), screen: new THREE.Vector3(), x: 0, y: 0, visible: false,
         };
     });
+    // every touch point stays in the Tab order; reached from another chapter, it takes you to its own
+    for (const s of spots) {
+        if (!s.act) continue;
+        s.el.addEventListener('focus', () => { if (!s.visible) options.reach?.(s.section); });
+    }
 
     // one line per chapter, from the edge of its caption to the thing it talks about
     const lines = spots.filter((s) => s.line).map((s) => {
@@ -93,6 +108,10 @@ export function buildSpots(defs: SpotDef[], layer: SVGSVGElement) {
     });
 
     return {
+        /** whether a touch point for this kind of thing is on screen with its label showing */
+        labelShowing(kind: string) {
+            return spots.some((s) => !!s.kind?.includes(kind) && s.visible && s.shown > 0.5 && !s.el.classList.contains('used'));
+        },
         /** T: where along the tour the camera is; W, H: the viewport */
         update(T: number, camera: THREE.PerspectiveCamera, W: number, H: number, avoid: Circle[] = []) {
             for (const s of spots) {

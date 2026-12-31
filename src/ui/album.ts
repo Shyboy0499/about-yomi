@@ -18,6 +18,7 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
     let returnFocus: HTMLElement | null = null;
     const behind = Array.from(document.querySelectorAll<HTMLElement>('.skip, .top, .story, .album, .footer'));
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const BLANK = img.src; // the empty placeholder the page starts with
 
     photos.forEach((p, i) => {
         const li = document.createElement('li');
@@ -50,13 +51,20 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
 
     const show = (i: number) => {
         current = (i + photos.length) % photos.length;
+        const at = current;
         const p = photos[current];
-        img.src = `${base}photos/${p.file}`;
-        img.alt = `Yomi: ${p.title}. ${p.note}`;
         title.textContent = p.title;
         note.textContent = p.note;
         count.textContent = `${current + 1} / ${photos.length}`;
-        if (!calm) img.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+        // swap the photo only once it is ready to draw, so it never fades in half loaded or blank
+        const next = new Image();
+        next.src = `${base}photos/${p.file}`;
+        next.decode().catch(() => undefined).then(() => {
+            if (at !== current) return; // already moved on
+            img.src = next.src;
+            img.alt = `Yomi: ${p.title}. ${p.note}`;
+            if (!calm) img.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+        });
         // have the neighbours ready
         for (const d of [1, -1]) new Image().src = `${base}photos/${photos[(current + d + photos.length) % photos.length].file}`;
     };
@@ -67,11 +75,22 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
         document.body.style.paddingRight = off && bar > 0 ? `${bar}px` : '';
         behind.forEach((el) => { el.inert = off; });
     };
+    let closing: Animation | null = null;
     const hide = () => {
-        box.hidden = true;
-        setBehind(false);
+        if (box.hidden || closing) return;
         document.removeEventListener('keydown', keys);
-        returnFocus?.focus();
+        const done = () => {
+            closing = null;
+            box.hidden = true;
+            img.src = BLANK; // the next photo opens on a clean frame, not the last one
+            setBehind(false);
+            returnFocus?.focus({ preventScroll: true });
+        };
+        if (calm) return done();
+        // a quick fade out, the photo sinking back a little
+        img.animate([{ transform: 'none' }, { transform: 'scale(0.98)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
+        closing = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' });
+        closing.onfinish = done;
     };
     const keys = (e: KeyboardEvent) => {
         if (e.key === 'Escape') hide();
@@ -95,6 +114,8 @@ export function buildAlbum(photos: Photo[], base: string): Lightbox {
 
     const lightbox: Lightbox = {
         open(i, from) {
+            if (closing) { closing.onfinish = null; closing.cancel(); closing = null; }
+            img.getAnimations().forEach((a) => a.cancel());
             returnFocus = from ?? (document.activeElement as HTMLElement | null);
             show(i);
             box.hidden = false;

@@ -15,7 +15,7 @@ behind-the-scenes version, one technique per stop.
 | --- | --- | --- |
 | Hero | The whole room. Yomi waves hello and watches your pointer. Click Yomi for a scratch; every third scratch gets a blep, every fifth a wave. | `src/main.ts` |
 | 01 Yomi | **Procedural modelling.** Yomi is a sitting kitten made of signed distance functions (ellipsoids, round cones, two cupped ears and carved eye sockets) blended with a smooth minimum: big head, chubby cheeks, a tail wrapped round the front paws, toe beans. A Web Worker samples them and meshes the surface with *surface nets*. | `src/world/cat/sdf.ts`, `mesher.ts`, `yomi.worker.ts` |
-| 02 Colour | **Shell fur and a colour-point shader.** 12–22 instanced shells grow the fur in a vertex shader. The seal-point colouring is modelled on how it works in real cats: it depends on temperature, so cooler parts (ears, face, paws, tail) are darker. A heat camera shows it: a lens that follows the pointer (or a tap) and, inside its circle, swaps the fur's colour for the heat map underneath, by testing `gl_FragCoord` against the lens in the fur shader. A thermostat dial (a `role="slider"` you drag or turn with the arrow keys) sets the room temperature; when it is cold the points darken, the fur puffs up and Yomi shivers. | `src/shaders/fur.*.glsl`, `src/world/cat/yomi.ts` |
+| 02 Colour | **Shell fur and a colour-point shader.** 12–22 instanced shells grow the fur in a vertex shader. The seal-point colouring is modelled on how it works in real cats: it depends on temperature, so cooler parts (ears, face, paws, tail) are darker. A heat camera shows it: a lens that follows the pointer (or a tap) and, inside its circle, swaps the fur's colour for the heat map underneath, by testing `gl_FragCoord` against the lens in the fur shader. A thermostat dial (a `role="slider"` you turn round its middle, like a real one, or with the arrow keys) sets the room temperature; when it is cold the points darken, the fur puffs up and Yomi shivers. | `src/shaders/fur.*.glsl`, `src/world/cat/yomi.ts` |
 | 03 Gallery | **Shader wall.** Five framed photos use one fragment shader with five looks: liquid, rug-dot halftone, seal-point duotone, mosaic and blue-eyes-only. The frames hang on nails and swing when you arrive; they keep swapping photos with a noise dissolve and tilt when you hover them. Yomi turns to look at them. | `src/shaders/photo.*.glsl`, `src/world/frames.ts` |
 | 04 TV | **VideoTexture.** A retro TV plays a real `<video>` as a `THREE.VideoTexture` through a CRT shader (curvature, scanlines, shadow mask, static, on-screen display). Click it to change channel; Yomi watches along and does a little head tilt at each new channel. | `src/world/tv.ts`, `src/shaders/crt.*.glsl` |
 | 05 Evening | **Ambient occlusion.** `GTAOPass` runs inside an `EffectComposer`. Fur shells are kept out of the AO pass. As you read, the afternoon turns to evening: the window light fades, the floor lamp takes over, and Yomi gets sleepy. | `src/core/stage.ts`, `src/world/room.ts` |
@@ -30,7 +30,8 @@ chapter's subject to the next (`src/world/paws.ts`).
 There are no buttons or sliders in the captions. What you can play with is
 marked on the thing itself: a ring on the TV, the fairy lights, the pom-pom and
 Yomi, projected from 3D every frame. Each ring is a real `<button>` inside its
-chapter, so the keyboard reaches it in reading order, and a hairline runs from
+chapter, so the keyboard reaches it in reading order (reached from another
+chapter, it glides the page there first), and a hairline runs from
 the caption to the thing it describes, dropped whenever it would cross Yomi or
 Beibei (`src/ui/spots.ts`).
 

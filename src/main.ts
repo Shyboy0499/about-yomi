@@ -25,7 +25,7 @@ import { Yomi } from './world/cat/yomi';
 import { photos, TV_SEGMENT, MUSIC } from './content';
 import { createMusic } from './audio/music';
 import { buildAlbum } from './ui/album';
-import { buildNav } from './ui/nav';
+import { buildNav, glideTo } from './ui/nav';
 import { buildSpots, type Circle } from './ui/spots';
 import { buildDial } from './ui/dial';
 
@@ -318,12 +318,14 @@ async function boot() {
     }
     // a small label by the mouse that says what a click will do
     const tip = $('#tip');
+    let spotLabels: { labelShowing(kind: string): boolean } | null = null; // the touch points, once they are built
     const moveTip = (x: number, y: number) => {
         const flip = x > window.innerWidth - 180;
         tip.style.transform = `translate(${x + (flip ? -16 : 16)}px, ${y + 18}px)${flip ? ' translateX(-100%)' : ''}`;
     };
     const showTip = (hit: Hit) => {
-        const text = !hit ? '' : { cat: 'Give Yomi a scratch', owner: 'A scratch, please', frame: 'See the photo', tv: 'Change the channel', toy: 'Bat the pom-pom', house: shelter.lightsOn ? 'Lights off' : 'Lights on' }[hit.kind];
+        const said = hit && spotLabels?.labelShowing(hit.kind); // its touch point already says so, right there
+        const text = !hit || said ? '' : { cat: 'Give Yomi a scratch', owner: 'A scratch, please', frame: 'See the photo', tv: 'Change the channel', toy: 'Bat the pom-pom', house: shelter.lightsOn ? 'Lights off' : 'Lights on' }[hit.kind];
         if (text) tip.textContent = text;
         tip.classList.toggle('on', !!text);
     };
@@ -357,6 +359,7 @@ async function boot() {
     function pet(x: number, y: number, side: number) {
         pets++;
         petCount.textContent = String(pets);
+        if (!reduceMotion) pop(petCount);
         announcePets.restart(true); // stroking adds up fast, so read the total out once it settles
         petWord.textContent = pets === 1 ? 'scratch' : 'scratches';
         if (!humanPets()) yomi.pet(side > 0 ? 1 : -1);
@@ -396,8 +399,23 @@ async function boot() {
         pet((headScreen.x * 0.5 + 0.5) * window.innerWidth, (-headScreen.y * 0.5 + 0.5) * window.innerHeight, headScreen.x);
     };
 
+    // the tally gives a little hop, so the corner answers the scratch too
+    const petHeart = document.querySelector<HTMLElement>('.pet-heart');
+    function pop(el: HTMLElement) {
+        el.animate([{ transform: 'none' }, { transform: 'translateY(-3px) scale(1.22)', offset: 0.35 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+        petHeart?.animate([{ transform: 'none' }, { transform: 'scale(1.35)', offset: 0.35 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+    }
+
+    // one word at a time: a quick new scratch sends the last bubble on its way instead of stacking on it
+    let lastBubble: HTMLElement | null = null;
     function bubble(text: string, x: number, y: number) {
+        if (lastBubble?.isConnected) {
+            const old = lastBubble;
+            gsap.killTweensOf(old);
+            gsap.to(old, { autoAlpha: 0, y: '-=18', duration: 0.18, ease: 'power1.in', onComplete: () => old.remove() });
+        }
         const el = document.createElement('span');
+        lastBubble = el;
         el.className = 'purr';
         el.textContent = text;
         el.style.left = `${x}px`;
@@ -431,7 +449,11 @@ async function boot() {
     };
 
     const nowShowing = $('#now-showing');
-    tv.onChannel = (n) => { nowShowing.textContent = photos[n].title; };
+    tv.onChannel = (n) => {
+        if (nowShowing.textContent === photos[n].title) return;
+        nowShowing.textContent = photos[n].title;
+        if (!reduceMotion) nowShowing.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+    };
     const nextChannel = () => { tv.next(); gsap.delayedCall(0.5, () => yomi.tilt()); };
 
     // 5. the thermostat in the colour chapter
@@ -517,20 +539,21 @@ async function boot() {
     // touch points on the things you can play with, each a button, with a line back to its caption
     const section = (id: string) => document.getElementById(id)!;
     const touchPoints = buildSpots([
-        { section: section('model'), index: ids.indexOf('model'), label: 'Give Yomi a scratch', line: true,
+        { section: section('model'), index: ids.indexOf('model'), label: 'Give Yomi a scratch', line: true, kind: ['cat'],
             at: (out) => yomi.headPoint(0, 1.38, 0.18, out), act: scratchHere },
-        { section: section('tv'), index: tvIndex, label: 'Change the channel', line: true,
+        { section: section('tv'), index: tvIndex, label: 'Change the channel', line: true, kind: ['tv'],
             at: (out) => tv.screen.getWorldPosition(out), act: nextChannel },
         { section: section('light'), index: lightIndex, label: '', line: true,
             at: (out) => room.lamp.getWorldPosition(out) },
-        { section: section('home'), index: homeIndex, label: () => (shelter.lightsOn ? 'Lights off' : 'Lights on'), line: true,
+        { section: section('home'), index: homeIndex, label: () => (shelter.lightsOn ? 'Lights off' : 'Lights on'), line: true, kind: ['house'],
             at: (out) => out.copy(shelter.lightsAt), act: toggleLights, pressed: () => shelter.lightsOn },
-        { section: section('home'), index: homeIndex, label: 'Bat the pom-pom',
+        { section: section('home'), index: homeIndex, label: 'Bat the pom-pom', kind: ['toy'],
             at: (out) => out.copy(shelter.toyPosition), act: () => batToy() },
-        { section: section('owner'), index: ownerIndex, label: 'A scratch, please', line: true,
+        { section: section('owner'), index: ownerIndex, label: 'A scratch, please', line: true, kind: ['cat', 'owner'],
             at: (out) => yomi.headPoint(0, 1.38, 0.18, out), act: scratchHere,
             ready: () => !!owner && owner.fade > 0.9 && at === BESIDE && !hopping },
-    ], document.getElementById('leaders') as unknown as SVGSVGElement);
+    ], document.getElementById('leaders') as unknown as SVGSVGElement, { reach: (chapter) => glideTo(chapter, reduceMotion) });
+    spotLabels = touchPoints;
 
     // the patches of screen the caption lines keep off: Yomi's head and body, and Beibei once she is there
     const clearAt = new THREE.Vector3(), clearEdge = new THREE.Vector3();

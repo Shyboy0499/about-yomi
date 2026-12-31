@@ -110,7 +110,9 @@ p { margin: 0 0 1rem; }
 .menu { display: none; }
 .pets { font: 500 0.78rem/20px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); margin: 0; padding: 12px 16px; border-radius: 999px; background: var(--paper); box-shadow: var(--shadow-pill); }
 .pets span { color: var(--ink); }
-.pets .pet-heart { display: none; color: var(--rose); }
+.pets #pet-count, .pets .pet-heart { display: inline-block; } /* so the tally can hop */
+.pets .pet-heart { color: var(--rose); }
+@media (min-width: 761px) { .pets .pet-heart { display: none; } }
 /* one quiet pill for all the controls, to match the chapters */
 .top-right { display: flex; align-items: center; padding: 0 4px; border-radius: 999px; background: var(--paper); box-shadow: var(--shadow-pill); }
 .top-right > * { background: none !important; box-shadow: none !important; }
@@ -202,16 +204,16 @@ p { margin: 0 0 1rem; }
     position: fixed; left: 0; top: 0; z-index: 2;
     width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0;
     border: 0; background: none; cursor: pointer;
-    opacity: 0; visibility: hidden; pointer-events: none;
+    opacity: 0; pointer-events: none; /* still in the Tab order while away: reaching one takes you to its chapter */
 }
-.spot.on { visibility: visible; pointer-events: auto; }
+.spot.on { pointer-events: auto; }
 .spot-ring { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1.5px var(--ink), 0 2px 10px rgba(31, 25, 21, 0.28); transition: transform 0.2s var(--ease), background-color 0.2s; }
 .spot-ring::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: var(--ink); transition: background-color 0.2s; }
 /* a slow ripple until it has been tried once */
 .spot-ring::before { content: ''; position: absolute; inset: -1px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--paper); animation: ripple 2.4s var(--ease) infinite; }
 @keyframes ripple { 0% { transform: scale(1); opacity: 0.9; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
 .spot.used .spot-ring::before { animation: none; opacity: 0; }
-.spot:hover .spot-ring { transform: scale(1.15); }
+@media (hover: hover) { .spot:hover .spot-ring { transform: scale(1.15); } }
 .spot:active .spot-ring { transform: scale(0.92); }
 .spot[aria-pressed='true'] .spot-ring { background: var(--ink); }
 .spot[aria-pressed='true'] .spot-ring::after { background: var(--mustard); }
@@ -226,13 +228,19 @@ p { margin: 0 0 1rem; }
 .spot.above .spot-label { left: 50%; top: auto; bottom: calc(100% + 4px); translate: -50% 0; }
 .spot.below .spot-label { left: 50%; top: calc(100% + 4px); translate: -50% 0; }
 .spot.below.used .spot-label { translate: -50% -6px; }
-.spot.below.used:hover .spot-label, .spot.below.used:focus-visible .spot-label { translate: -50% 0; }
+.spot.below.used:focus-visible .spot-label { translate: -50% 0; }
+@media (hover: hover) { .spot.below.used:hover .spot-label { translate: -50% 0; } }
 /* once tried, the label tucks away and comes back on hover or focus */
 .spot.used .spot-label { opacity: 0; translate: -6px -50%; }
 .spot.flip.used .spot-label { translate: 6px -50%; }
 .spot.above.used .spot-label { translate: -50% 6px; }
-.spot.used:hover .spot-label, .spot.used:focus-visible .spot-label { opacity: 1; translate: 0 -50%; }
-.spot.above.used:hover .spot-label, .spot.above.used:focus-visible .spot-label { translate: -50% 0; }
+.spot.used:focus-visible .spot-label { opacity: 1; translate: 0 -50%; }
+.spot.above.used:focus-visible .spot-label { translate: -50% 0; }
+/* only a real hover brings it back: on a touch screen a tap would leave it stuck on */
+@media (hover: hover) {
+    .spot.used:hover .spot-label { opacity: 1; translate: 0 -50%; }
+    .spot.above.used:hover .spot-label { translate: -50% 0; }
+}
 .spot:focus-visible { outline: none; }
 .spot:focus-visible .spot-ring { outline: 2px solid var(--focus); outline-offset: 4px; }
 .spot.marker { width: 12px; height: 12px; margin: -6px 0 0 -6px; cursor: default; }
@@ -240,7 +248,7 @@ p { margin: 0 0 1rem; }
 .spot.marker .spot-ring { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
 .spot.marker .spot-ring::after { inset: 3px; }
 .spot.marker .spot-ring::before { content: none; }
-@media (hover: none) { .spot.used .spot-label { opacity: 0; } }
+.is-night .spot { --focus: var(--on-dark-strong); } /* a ring you can see against the dark room */
 
 /* the fine line from a caption to the thing it describes */
 .leaders { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
@@ -278,8 +286,11 @@ p { margin: 0 0 1rem; }
 }
 .dial.turning { cursor: grabbing; }
 .dial-face { position: absolute; inset: 6px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fffdf8, var(--paper) 60%, #efe6d9); box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgba(31, 25, 21, 0.12), 0 8px 16px -8px rgba(58, 39, 29, 0.45); }
-/* the dial's marker: a bead riding round the coloured ring */
-.dial::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 50% 3px, var(--ink) 0 3px, var(--paper) 3.5px 4.5px, transparent 5px); rotate: var(--turn); transition: rotate 0.12s linear; }
+/* the dial's marker: a bead riding round the coloured ring, a touch bigger when you reach for it */
+@property --bead { syntax: '<length>'; inherits: false; initial-value: 3px; }
+.dial::after { --bead: 3px; content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 50% 3px, var(--ink) 0 var(--bead), var(--paper) calc(var(--bead) + 0.5px) calc(var(--bead) + 1.5px), transparent calc(var(--bead) + 2px)); rotate: var(--turn); transition: rotate 0.12s linear, --bead 0.2s var(--ease); }
+.dial:focus-visible::after, .dial.turning::after { --bead: 3.8px; }
+@media (hover: hover) { .dial:hover::after { --bead: 3.8px; } }
 .dial-value { font: italic 400 1.55rem/1 var(--serif); font-variant-numeric: tabular-nums; color: var(--ink); translate: 0 2px; }
 .dial:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 
@@ -376,7 +387,6 @@ p { margin: 0 0 1rem; }
     .grid { gap: 20px 12px; }
     .grid .cap { padding: 8px 2px 0; }
     .grid .cap strong { font-size: 1.12rem; }
-    .pets .pet-heart { display: inline; }
     #pet-word, #menu-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .menu { padding: 0 12px; }
     .sound-label { display: none; }
